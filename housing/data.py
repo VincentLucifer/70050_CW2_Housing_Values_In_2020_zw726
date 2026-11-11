@@ -1,8 +1,4 @@
-"""Load the three housing tables, then standardise and build position codes.
-
-The training file already has a fold column, 100 rows each. This module does not reshuffle them.
-Standard deviations divide by n, matching mlp_1990.json. torch.std divides by n-1 by default, so it will not match that file.
-"""
+"""Load the three housing tables, standardise them with ddof=0, and build the Fourier codes."""
 
 import json
 from pathlib import Path

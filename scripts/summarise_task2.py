@@ -1,11 +1,11 @@
-"""Read saved Task 2 curves and report the epoch with the lowest validation MAE. Does not retrain."""
+"""Print the best validation epoch of each saved Task 2 run. Does not train."""
 
 import json
 from pathlib import Path
 
-root = Path("results/task2")
+root = Path(__file__).resolve().parents[1] / "outputs" / "results" / "task2"
 for path in sorted(root.glob("*.json")):
-    if path.name == "memory_info.json":
+    if path.name in {"memory_info.json", "records_info.json", "records_1990_info.json"}:
         continue
     doc = json.loads(path.read_text(encoding="utf-8"))
     folds = doc.get("folds")

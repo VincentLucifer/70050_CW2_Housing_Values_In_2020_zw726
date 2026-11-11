@@ -1,4 +1,4 @@
-"""Training curves and cross-validation bar charts. Each figure is saved as both png and pdf."""
+"""Draw the training curves and bar charts, and save each figure as png and pdf."""
 
 import math
 from pathlib import Path
@@ -91,6 +91,78 @@ def plot_overlay(histories, path, title, key="val_mae"):
     ax.set_title(title)
     ax.legend(frameon=False)
     _dollars(ax)
+    fig.tight_layout()
+    savefig(fig, path)
+
+
+def _lr_label(lr):
+    """Print a learning rate as a power of ten when it is one."""
+    if lr >= 0.1:
+        return f"{lr:g}"
+    exponent = int(round(math.log10(lr)))
+    return rf"$10^{{{exponent}}}$"
+
+
+def plot_learning_rates(runs, path):
+    """Five learning rates on shared axes, and learning rate 1 on its own.
+
+    A rate that diverges to hundreds of millions cannot share an axis with the others.
+    The remaining rates can, so a slow decline and an unstable spike are drawn to the same scale.
+    """
+    stable = [run for run in runs if run["lr"] < 1]
+    diverged = [run for run in runs if run["lr"] >= 1]
+    fig = plt.figure(figsize=(10.6, 3.8))
+    grid = fig.add_gridspec(1, 3, width_ratios=[1.3, 1.3, 0.85])
+    ax_val = fig.add_subplot(grid[0, 0])
+    ax_train = fig.add_subplot(grid[0, 1])
+    ax_big = fig.add_subplot(grid[0, 2])
+    for run in stable:
+        label = _lr_label(run["lr"])
+        ax_val.plot(_series(run["val_mae"]), label=label)
+        ax_train.plot(_series(run["train_mae"]), label=label)
+    ax_val.set_title("validation")
+    ax_train.set_title("training")
+    ax_val.set_ylabel("MAE (dollars)")
+    ax_val.legend(frameon=False, fontsize=8)
+    for ax in (ax_val, ax_train):
+        ax.set_xlabel("epoch")
+        _dollars(ax)
+    if diverged:
+        run = diverged[0]
+        ax_big.plot(_series(run["train_mae"]), label="train")
+        ax_big.plot(_series(run["val_mae"]), label="validation")
+        ax_big.legend(frameon=False, fontsize=8)
+    ax_big.set_title("learning rate 1")
+    ax_big.set_xlabel("epoch")
+    ax_big.set_ylabel("MAE (dollars)")
+    _dollars(ax_big)
+    fig.suptitle("Task 1A.1, fold 0, MSE, 2000 epochs")
+    fig.tight_layout()
+    savefig(fig, path)
+
+
+def plot_train_val_overlay(curves, path, title, start=0, ylim=None):
+    """Training and validation for several named runs, on two shared axes.
+
+    ``start`` drops the opening epochs from the plotted range when an initial spike
+    would otherwise hide the later shape. The caller says so in the caption.
+    """
+    fig, axes = plt.subplots(1, 2, figsize=(8.8, 3.6), sharex=True)
+    for ax, key, ylabel in (
+        (axes[0], "train_mae", "train MAE (dollars)"),
+        (axes[1], "val_mae", "validation MAE (dollars)"),
+    ):
+        for name, hist in curves:
+            ax.plot(_series(hist[key]), label=name)
+        if start:
+            ax.set_xlim(start, None)
+        ax.set_xlabel("epoch")
+        ax.set_ylabel(ylabel)
+        _dollars(ax)
+        if ylim and key in ylim:
+            ax.set_ylim(*ylim[key])
+    axes[1].legend(frameon=False, fontsize=8)
+    fig.suptitle(title)
     fig.tight_layout()
     savefig(fig, path)
 

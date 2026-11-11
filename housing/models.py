@@ -1,9 +1,4 @@
-"""The Task 1 MLP, and the Task 2 cross-attention over the 1990 records.
-
-The 1990 checkpoint was saved from Sequential(Linear, ReLU, Linear, ReLU, Linear).
-The ReLU modules stay in that Sequential so load_state_dict lines up with keys 0, 2 and 4.
-The real forward pass is written out in features, so dropout can sit after each hidden layer.
-"""
+"""The Task 1 MLP and the Task 2 cross-attention model, including dropout and LoRA."""
 
 import math
 
@@ -39,8 +34,8 @@ class MLP(nn.Module):
         h = F.dropout(h, self.drop_p, training=self.training)
         return h
 
-    def forward(self, x, phi=None, memory=None):
-        """phi and memory are unused. They are accepted so this module can share the training loop with attention."""
+    def forward(self, x, phi=None, records=None):
+        """phi and records are unused. They are accepted so this module can share the training loop with attention."""
         return self.backbone[4](self.features(x)).squeeze(-1)
 
     def load_mlp(self, path):
@@ -116,16 +111,16 @@ class CrossAttentionRegressor(nn.Module):
         """Replace only the MLP weights. The attention initialisation is left as it was."""
         self.mlp.load_mlp(path)
 
-    def forward(self, x, phi, memory):
+    def forward(self, x, phi, records):
         """x is standardised with the 2020 training statistics. phi is built from raw latitude and longitude."""
         h2 = self.mlp.features(x)
         if self.layer_norm:
             query = self.ln_h(h2) + self.ln_phi_q(phi)
-            source = self.ln_g(memory.g2) + self.ln_phi_m(memory.phi)
+            source = self.ln_g(records.g2) + self.ln_phi_m(records.phi)
         else:
             query = h2 + phi
-            source = memory.g2_plus_phi
-        tokens = torch.cat([source, memory.extra], dim=-1)
+            source = records.g2_plus_phi
+        tokens = torch.cat([source, records.extra], dim=-1)
         q = self.w_q(query)
         k = self.w_k(tokens)
         v = self.w_v(tokens)

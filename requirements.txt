@@ -1,0 +1,7 @@
+# Same versions as the lab environment /vol/lab/ml/mlvenv.
+# On a lab machine, activate that environment instead of installing these.
+--extra-index-url https://download.pytorch.org/whl/cu130
+torch==2.14.1+cu130
+numpy==2.5.3
+pandas==3.0.6
+matplotlib==3.11.2

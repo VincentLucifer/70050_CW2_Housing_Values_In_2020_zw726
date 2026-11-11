@@ -1,9 +1,4 @@
-"""Entry point for Task 1.
-
-a1 and a2 plot learning-rate and dropout curves on fold 0, for 2000 epochs.
-a3 and a4 are five-fold. a5 is the only stage that trains on all 500 rows and reads the test set.
-b1 is moment matching. b2 fine-tunes from the 1990 weights.
-"""
+"""Run Task 1: learning rate, dropout, moment matching, fine-tuning, and one test score."""
 
 import argparse
 import sys
@@ -15,7 +10,7 @@ sys.path.insert(0, str(ROOT))
 import numpy as np
 
 from housing.data import iter_folds, load_test, load_train
-from housing.engine import (
+from housing.training import (
     SEED,
     configure_threads,
     evaluate_mae,
@@ -24,12 +19,12 @@ from housing.engine import (
     set_seed,
     train_fold,
 )
-from housing.io_utils import load_json, save_json
+from housing.result_files import load_json, save_json
 from housing.models import MLP
 from housing.plots import plot_bars, plot_curve_grid, plot_grouped_bars, plot_pair
 
-RESULTS = ROOT / "results" / "task1"
-FIGURES = ROOT / "figures" / "task1"
+RESULTS = ROOT / "outputs" / "results" / "task1"
+FIGURES = ROOT / "outputs" / "figures" / "task1"
 LR_GRID = [1e-5, 1e-4, 1e-3, 1e-2, 1e-1, 1.0]
 
 

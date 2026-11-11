@@ -1,8 +1,4 @@
-"""Train one fold with full-batch Adam. One epoch is one gradient step.
-
-The recorded MAE is in dollars and is computed in eval mode, so dropout is off on the curves.
-Index 0 of each curve is the error before any update. Later entries are the epochs.
-"""
+"""Train one fold with full-batch Adam, and record the error in dollars."""
 
 import math
 import os
@@ -64,7 +60,7 @@ def dollar_mae(pred_std, y_raw, mu_y, sigma_y):
     return torch.mean(torch.abs(pred - y_raw.reshape(-1).double())).item()
 
 
-def train_fold(train_df, val_df, spec, lr, epochs, loss_name, memory, device, seed):
+def train_fold(train_df, val_df, spec, lr, epochs, loss_name, records, device, seed):
     """Build a fresh model, standardise from train_df only, and train.
 
     Pass val_df=None to skip validation. The final models, trained on all 500 rows, use that path.
@@ -80,8 +76,8 @@ def train_fold(train_df, val_df, spec, lr, epochs, loss_name, memory, device, se
     if val_df is not None:
         val_batch = prepare_batch(val_df, mu_x, sigma_x, mu_y, sigma_y, device)
     if isinstance(model, CrossAttentionRegressor):
-        if memory is None or memory.extra.shape[1] != model.extra_dim:
-            raise RuntimeError("attention memory does not match extra_dim")
+        if records is None or records.extra.shape[1] != model.extra_dim:
+            raise RuntimeError("the 1990 records do not match extra_dim")
     history = fit(
         model,
         train_batch,
@@ -91,7 +87,7 @@ def train_fold(train_df, val_df, spec, lr, epochs, loss_name, memory, device, se
         lr,
         epochs,
         loss_name,
-        memory,
+        records,
     )
     stats = {
         "mu_x": mu_x.tolist(),
@@ -102,7 +98,7 @@ def train_fold(train_df, val_df, spec, lr, epochs, loss_name, memory, device, se
     return model, stats, history
 
 
-def evaluate_mae(model, batch, mu_y, sigma_y, memory, chunk=512):
+def evaluate_mae(model, batch, mu_y, sigma_y, records, chunk=512):
     """Dollar MAE with dropout off. Large sets are scored in chunks so the test-set attention matrix stays small."""
     x, _, y_raw, phi = batch
     model.eval()
@@ -110,12 +106,12 @@ def evaluate_mae(model, batch, mu_y, sigma_y, memory, chunk=512):
     with torch.no_grad():
         for start in range(0, x.shape[0], chunk):
             stop = start + chunk
-            preds.append(model(x[start:stop], phi[start:stop], memory))
+            preds.append(model(x[start:stop], phi[start:stop], records))
         pred = torch.cat(preds, dim=0)
     return dollar_mae(pred, y_raw, mu_y, sigma_y)
 
 
-def fit(model, train_batch, val_batch, mu_y, sigma_y, lr, epochs, loss_name, memory):
+def fit(model, train_batch, val_batch, mu_y, sigma_y, lr, epochs, loss_name, records):
     """MSE or L1 on the standardised price. Stop early if the training MAE blows up, which is what a learning rate that is too large does."""
     x, y_std, _, phi = train_batch
     params = [p for p in model.parameters() if p.requires_grad]
@@ -125,9 +121,9 @@ def fit(model, train_batch, val_batch, mu_y, sigma_y, lr, epochs, loss_name, mem
     val_mae = []
 
     def record():
-        train_mae.append(evaluate_mae(model, train_batch, mu_y, sigma_y, memory))
+        train_mae.append(evaluate_mae(model, train_batch, mu_y, sigma_y, records))
         if val_batch is not None:
-            val_mae.append(evaluate_mae(model, val_batch, mu_y, sigma_y, memory))
+            val_mae.append(evaluate_mae(model, val_batch, mu_y, sigma_y, records))
 
     record()
     exploded = False
@@ -135,7 +131,7 @@ def fit(model, train_batch, val_batch, mu_y, sigma_y, lr, epochs, loss_name, mem
     for step in range(1, epochs + 1):
         model.train()
         opt.zero_grad(set_to_none=True)
-        pred = model(x, phi, memory)
+        pred = model(x, phi, records)
         loss = criterion(pred, y_std)
         if not torch.isfinite(loss):
             exploded = True

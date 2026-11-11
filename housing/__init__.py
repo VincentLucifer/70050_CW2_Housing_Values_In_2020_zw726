@@ -1,1 +1,1 @@
-"""Data, models, training and plots. The scripts that run the coursework are in scripts/."""
+"""The coursework library. The commands that run the experiments are in scripts/."""

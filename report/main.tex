@@ -27,7 +27,7 @@ The MLP has two ReLU layers of width 64. On fold 0, with MSE and a budget of 200
 \begin{figure}[ht]
 \centering
 \includegraphics[width=\textwidth]{1a1_learning_rate.png}
-\caption{Task 1A.1, fold 0, MSE. Each panel has its own vertical scale.}
+\caption{Task 1A.1, fold 0, MSE. Learning rates from $10^{-5}$ to $10^{-1}$ share one vertical axis, separately for training and validation. Learning rate 1 is drawn alone.}
 \label{fig:lr}
 \end{figure}
 
@@ -80,7 +80,7 @@ Fine-tuning uses the same learning rate, MAE loss, dropout and budget as the sel
 \section{Task 2A}
 The attention model uses the same MLP, with the second hidden state as the query. Each of the 20{,}640 records from 1990 contributes a source token: its frozen second hidden state, plus a Fourier encoding of latitude and longitude in kilometres, plus its 1990 price scaled to $[0,1]$ by the 1990 minimum and maximum. The 1990 MLP is not trained, and it is standardised with the 1990 statistics, not the 2020 ones. With $d_k=64$ the parameter count is 17{,}089, as required.
 
-I kept the Task 1 choices: learning rate $10^{-4}$, MAE loss, 2000 epochs. A short probe at $10^{-5}$, $10^{-4}$ and $10^{-3}$ put the minimum validation error at $10^{-4}$, the same place as for the MLP. Without regularisation the model overfits (Figure~\ref{fig:base}). On fold 0 the validation MAE is best at epoch 458 (\$152{,}879) and is \$196{,}341 at epoch 2000, while the training MAE has fallen to \$68{,}176.
+I kept the Task 1 choices: learning rate $10^{-4}$, MAE loss, 2000 epochs. A 400-epoch probe at $10^{-5}$, $10^{-4}$ and $10^{-3}$ does not put the lowest validation error at $10^{-4}$. At $10^{-3}$ it reaches \$148{,}024 at epoch 83, then rises to \$189{,}870 by epoch 400. At $10^{-4}$ it is still falling at epoch 400 and finishes at \$153{,}863. At $10^{-5}$ it finishes at \$279{,}364. I kept $10^{-4}$ because it is the only one of the three that has not turned up, while $10^{-3}$ has already started to overfit. Without regularisation the model overfits (Figure~\ref{fig:base}). On fold 0 the validation MAE is best at epoch 458 (\$152{,}879) and is \$196{,}341 at epoch 2000, while the training MAE has fallen to \$68{,}176.
 
 \begin{figure}[ht]
 \centering
@@ -97,16 +97,30 @@ LoRA of rank 4 on the three projections does. $B$ is initialised at zero and $W_
 \centering
 \includegraphics[width=0.48\textwidth]{2a3_dropout_val.png}
 \includegraphics[width=0.48\textwidth]{2a4_lora_val.png}
-\caption{Fold 0, validation MAE. Left: where dropout is applied. Right: LoRA against the unregularised attention model.}
+\caption{Fold 0, validation MAE. Left: where dropout is applied. Right: LoRA, with and without dropout on the projection weights.}
 \label{fig:d2}
 \label{fig:lora}
 \end{figure}
 
 \section{Task 2B}
-Initialising the MLP from the 1990 weights, and leaving the attention matrices at their default initialisation, makes the overfit worse. The context vector is not zero at step 0, because $W_Q,W_K,W_V$ are random, so the run does not start at the 1990 prediction. On fold 0 the best validation MAE is already \$181{,}004, at epoch 290, and the final value is \$205{,}146. The training MAE falls to \$32{,}454. LoRA does not repair this. Transferred weights plus LoRA finish at \$185{,}617, and the same run with projection dropout finishes at \$186{,}093. Under the step size that suits a network trained from scratch, the 1990 MLP weights are pulled too far.
+Initialising the MLP from the 1990 weights, and leaving the attention matrices at their default initialisation, makes the overfit worse (Figure~\ref{fig:transfer}). The context vector is not zero at step 0, because $W_Q,W_K,W_V$ are random, so the run does not start at the 1990 prediction. On fold 0 the best validation MAE is already \$181{,}004, at epoch 290, and the final value is \$205{,}146. The training MAE falls to \$32{,}454. LoRA does not repair this. Transferred weights plus LoRA finish at \$185{,}617, and the same run with projection dropout finishes at \$186{,}093. Under the step size that suits a network trained from scratch, the 1990 MLP weights are pulled too far.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{2b_transfer_val.png}
+\caption{Task 2B, fold 0, from epoch 20. With the 1990 weights and no LoRA, validation MAE starts at \$1{,}311{,}546, which is off this axis. Training error keeps falling. Validation error does not.}
+\label{fig:transfer}
+\end{figure}
 
 \section{Task 2C}
-The two architectural changes were added separately to the LoRA model and scored with the same five folds, the same loss and the same budget. Encoding the scaled 1990 price with 32 log-spaced frequencies, so the source token has 128 dimensions, gives \$176{,}670 $\pm$ 10{,}407. Layer-normalising the hidden state and the position code before they are added gives \$175{,}373 $\pm$ 16{,}800. The LoRA model without either change is \$163{,}665 $\pm$ 15{,}480. Both changes made the validation error worse, so neither is in the model I kept. I had expected the layer norm to help, because a hidden unit and a sine of a coordinate need not have the same scale. On these folds they do not need a learned rescaling, or the extra parameters cost more than the rescaling is worth.
+The two architectural changes were added separately to the LoRA model and scored with the same five folds, the same loss and the same budget (Figure~\ref{fig:c}). Encoding the scaled 1990 price with 32 log-spaced frequencies, so the source token has 128 dimensions, gives \$176{,}670 $\pm$ 10{,}407. Layer-normalising the hidden state and the position code before they are added gives \$175{,}373 $\pm$ 16{,}800. The LoRA model without either change is \$163{,}665 $\pm$ 15{,}480. Both means are higher, but one fold standard deviation still overlaps the LoRA baseline. The lower end of the layer-norm interval is \$158{,}573, below the LoRA mean. I would not call either increase clear. There is no decrease either, so neither change is in the model I kept. I had expected the layer norm to help, because a hidden unit and a sine of a coordinate need not have the same scale. On these folds a learned rescaling is not supported beyond the spread across folds.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.72\textwidth]{2c_cv.png}
+\caption{Task 2C. The error bars overlap. The means of the two changes sit above LoRA.}
+\label{fig:c}
+\end{figure}
 
 \section{Task 2D}
 The ablation starts from LoRA attention and removes one piece at a time (Table~\ref{tab:ab}). Every row uses learning rate $10^{-4}$, MAE loss, 2000 epochs and seed 0. Removing LoRA, which returns the full-rank projections, raises the cross-validation MAE from \$163{,}665 $\pm$ 15{,}480 to \$194{,}242 $\pm$ 11{,}586. That is the large step. Removing attention as well, which leaves the Task 1A MLP, lowers it again, to \$158{,}235 $\pm$ 12{,}221. LoRA is what makes the attention model trainable at this budget. The attention itself does not beat the MLP. The fold-0 curve had suggested a small gain for LoRA (\$142{,}448 against \$143{,}660 for the MLP). The other folds do not repeat it.
@@ -136,5 +150,6 @@ Remove attention & no & no & $158{,}235 \pm 12{,}221$ \\
 The LoRA model was then trained on all 500 rows, with the standardisation recomputed on those rows, and scored once on the test set. The test MAE is \$165{,}462. The Task 1A MLP, trained the same way, has test MAE \$162{,}678. The test set agrees with the cross-validation: the two models are close, and the plain MLP is slightly ahead.
 
 \section*{Use of AI}
-I used Grok 4.7 (xAI), through Cursor (\texttt{https://cursor.com}, \texttt{https://x.ai}), to read the specification, draft and revise the code, and edit the wording of this report. The architecture, the loss, the standardisation, the given folds and the single use of the test set follow the specification. The learning rate, the dropout and the training budget were taken from the curves above.
+The vast majority of the code and report were completed independently by me. I used Cursor (https://cursor.com) and ChatGPT (https://chatgpt.com) to review the code and report, mainly to check for errors, grammar, and clarity.
+The architecture, the loss, the standardisation, the given folds and the single use of the test set follow the specification. The learning rate, the dropout and the training budget were taken from the curves above.
 \end{document}

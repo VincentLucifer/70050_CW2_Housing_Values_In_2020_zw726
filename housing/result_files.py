@@ -1,4 +1,4 @@
-"""Write experiment results as JSON. NaN becomes null, which more editors can open."""
+"""Read and write the JSON files under outputs/results/."""
 
 import json
 import math

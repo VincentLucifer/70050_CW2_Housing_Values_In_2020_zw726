@@ -1,4 +1,4 @@
-"""Bar charts for Task 2C and the ablation, using the cross-validation numbers already obtained."""
+"""Draw the Task 2C and Task 2D bar charts from the saved cross-validation numbers."""
 
 import sys
 from pathlib import Path
@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from housing.plots import plot_bars
 
 root = Path(__file__).resolve().parents[1]
-out = root / "figures" / "task2"
+out = root / "outputs" / "figures" / "task2"
 plot_bars(
     ["LoRA", "no LoRA", "MLP"],
     [163664.94, 194241.76, 158235.22],

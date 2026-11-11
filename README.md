@@ -10,7 +10,21 @@ Cross-attention is `CrossAttentionRegressor` in `housing/models.py`. With `dk = 
 
 ## Setup
 
-PyTorch, NumPy, pandas, matplotlib. This run used PyTorch 2.12.0+cpu. Seed is 0, set again before every model is built. Standardisation uses the training-split mean and population standard deviation (`ddof=0`), including the price. Reported MAE is in dollars, with dropout turned off. Full-batch Adam. The 1990 MLP used inside cross-attention is frozen and is standardised with the statistics in `mlp_1990.json`.
+TAs check the code in the lab environment `/vol/lab/ml/mlvenv`. On a lab machine, activate that environment. Do not install another PyTorch into it.
+
+```bash
+source /vol/lab/ml/mlvenv/bin/activate
+```
+
+That environment is Python 3.14.4, PyTorch 2.14.1+cu130, NumPy 2.5.3, pandas 3.0.6 and matplotlib 3.11.2. CUDA is available, so training uses the GPU.
+
+`requirements.txt` lists those four packages for a machine that does not already have the lab environment:
+
+```bash
+pip install -r requirements.txt
+```
+
+Seed is 0, set again before every model is built. Standardisation uses the training-split mean and population standard deviation (`ddof=0`), including the price. Reported MAE is in dollars, with dropout turned off. Full-batch Adam. The 1990 MLP used inside cross-attention is frozen and is standardised with the statistics in `mlp_1990.json`.
 
 The 2020 test set is read only by:
 
@@ -20,6 +34,70 @@ python scripts/run_task2.py test --tag final_lora --lr 1e-4 --epochs 2000 --loss
 ```
 
 Each of those stops if its result file already exists.
+
+## Code
+
+The library is `housing/`. The scripts do not import each other. An arrow means “imports”.
+
+```mermaid
+flowchart TB
+  data["housing/data.py"]
+  models["housing/models.py"]
+  io["housing/result_files.py"]
+  plots["housing/plots.py"]
+  records["housing/records_1990.py"]
+  training["housing/training.py"]
+
+  records --> data
+  records --> models
+  training --> data
+  training --> models
+
+  check["scripts/check_setup.py"]
+  task1["scripts/run_task1.py"]
+  task2["scripts/run_task2.py"]
+  redraw["scripts/redraw_report_figures.py"]
+  redraw_bars["scripts/redraw_mse_vs_mae.py"]
+  bars["scripts/plot_cv_bars.py"]
+
+  check --> data
+  check --> models
+  check --> records
+  check --> training
+  task1 --> data
+  task1 --> models
+  task1 --> training
+  task1 --> io
+  task1 --> plots
+  task2 --> data
+  task2 --> records
+  task2 --> training
+  task2 --> io
+  task2 --> plots
+  redraw --> io
+  redraw --> plots
+  redraw_bars --> io
+  redraw_bars --> plots
+  bars --> plots
+```
+
+`housing/__init__.py` only marks the package. `scripts/summarise_task2.py` does not import `housing`; it reads `outputs/results/task2/*.json` and prints the best validation epoch.
+
+| File | What it does | Imports from this repo |
+| --- | --- | --- |
+| `housing/data.py` | Loads the three tables, keeps the given folds, standardises with `ddof=0`, and builds the latitude, longitude and price Fourier codes. | none |
+| `housing/models.py` | Task 1 MLP, LoRA projections, and `CrossAttentionRegressor`. | none |
+| `housing/records_1990.py` | Runs the frozen 1990 MLP over all 20,640 houses and keeps the result for attention to look up. | `data`, `models` |
+| `housing/training.py` | One full-batch Adam fold. Dollar MAE is recorded in `eval` mode. | `data`, `models` |
+| `housing/result_files.py` | Reads and writes the result JSON. Non-finite numbers become `null`. | none |
+| `housing/plots.py` | Saves each figure as png and pdf. | none |
+| `scripts/check_setup.py` | Checks the 1990 load and the 17,089 parameter count. Does not read the test set. | `data`, `models`, `records_1990`, `training` |
+| `scripts/run_task1.py` | Task 1A and 1B. Only `--stage a5` reads the test set. | `data`, `models`, `training`, `result_files`, `plots` |
+| `scripts/run_task2.py` | Task 2 `fit`, `test` and `compare`. `test` reads the test set once. | `data`, `records_1990`, `training`, `result_files`, `plots` |
+| `scripts/redraw_report_figures.py` | Redraws the report figures from saved curves. Does not train. | `result_files`, `plots` |
+| `scripts/redraw_mse_vs_mae.py` | Redraws the MSE versus MAE bar chart from the saved cross-validation tables. | `result_files`, `plots` |
+| `scripts/plot_cv_bars.py` | Draws `2c_cv.png` and `2d_ablation.png` from the cross-validation numbers. | `plots` |
+| `scripts/summarise_task2.py` | Prints, for each saved Task 2 run, the best validation epoch on fold 0. | none |
 
 ## Task 1
 
@@ -36,7 +114,7 @@ python scripts/run_task1.py --stage b2
 python scripts/run_task1.py --stage a5
 ```
 
-`b1` and `b2` read `results/task1/selection.json`, which is written by the selection step from the A3 and A4 tables. A1 and A2 always train for 2000 epochs.
+`b1` and `b2` read `outputs/results/task1/selection.json`, which is written by the selection step from the A3 and A4 tables. A1 and A2 always train for 2000 epochs.
 
 ## Task 2
 
@@ -60,4 +138,30 @@ python scripts/run_task2.py fit --tag cv_attn --lr 1e-4 --epochs 2000 --loss mae
 python scripts/run_task2.py test --tag final_lora --lr 1e-4 --epochs 2000 --loss mae --lora 4
 ```
 
-Figures are under `figures/`. Numbers and the curves are under `results/`. `results/summary.md` lists the validation and test MAE used in the report.
+The report figures are redrawn from these saved runs, without training again. `compare` puts the run tag in the legend. The report uses names such as `hidden 0.1` and `projection 0.1` instead.
+
+```bash
+python scripts/redraw_report_figures.py
+```
+
+Figures are under `outputs/figures/`. Numbers and the curves are under `outputs/results/`. The copies that LaTeX includes stay in `report/figures/`.
+
+## Results
+
+MAE is in dollars. A ± value is the sample standard deviation across the five folds. Cross-validation numbers are the validation MAE at epoch 2000. The full tables are in `outputs/results/summary.md`.
+
+Task 1 keeps learning rate `1e-4`, 2000 epochs, MAE loss and dropout 0. Five-fold CV is 158235 ± 12221. After training on all 500 rows, the test MAE is 162678.
+
+Moment matching scores 207049 ± 12189. Fine-tuning the 1990 weights scores 183501 ± 16896, above training the same MLP from scratch.
+
+Inside the attention model, LoRA rank 4 is the change that matters. Five-fold CV:
+
+| model | CV MAE |
+| --- | ---: |
+| Task 1 MLP | 158235 ± 12221 |
+| LoRA rank 4 | 163665 ± 15480 |
+| LoRA + price Fourier | 176670 ± 10407 |
+| LoRA + layer norm | 175373 ± 16800 |
+| full attention, no LoRA | 194242 ± 11586 |
+
+Price Fourier and layer norm both sit above LoRA, and one fold standard deviation still overlaps the LoRA interval, so neither was kept. On the test set, LoRA attention scores 165462 and the Task 1 MLP scores 162678.

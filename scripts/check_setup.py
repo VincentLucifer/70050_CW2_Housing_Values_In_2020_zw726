@@ -1,8 +1,4 @@
-"""Checks to run before the long experiments.
-
-Confirms that the 1990 network matches loading_check and that the attention model has 17,089 trainable parameters.
-Also times one attention step. The 2020 test set is not read.
-"""
+"""Check the 1990 network and the 17,089 parameter count before the long runs."""
 
 import sys
 import time
@@ -25,8 +21,8 @@ from housing.data import (
     load_train,
     standardize,
 )
-from housing.engine import configure_threads, get_device, prepare_batch, set_seed, train_fold
-from housing.memory import build_memories
+from housing.training import configure_threads, get_device, prepare_batch, set_seed, train_fold
+from housing.records_1990 import build_1990_records
 from housing.models import CrossAttentionRegressor, MLP, n_trainable
 
 
@@ -68,8 +64,8 @@ def main():
     assert n_trainable(CrossAttentionRegressor(extra_dim=64)) == 25153
     print("parameter counts ok")
 
-    memories, info = build_memories(device)
-    print("memory", info)
+    memories, info = build_1990_records(device)
+    print("1990 records", info)
     assert memories[1].g2.shape == (20640, 64)
     assert memories[1].phi.shape == (20640, 64)
     assert memories[1].extra.shape == (20640, 1)
@@ -95,7 +91,7 @@ def main():
     fold, tr, va = next(__import__("housing.data", fromlist=["iter_folds"]).iter_folds(train))
     assert fold == 0
     t0 = time.perf_counter()
-    _, _, hist = train_fold(tr, va, spec, lr=1e-2, epochs=1, loss_name="mse", memory=memories[1], device=device, seed=0)
+    _, _, hist = train_fold(tr, va, spec, lr=1e-2, epochs=1, loss_name="mse", records=memories[1], device=device, seed=0)
     dt = time.perf_counter() - t0
     print(f"one attention epoch (with metrics): {dt:.2f}s")
     print(f"rough 2000-epoch run: {dt * 2000 / 60:.1f} min")

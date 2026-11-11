@@ -1,9 +1,4 @@
-"""Entry point for Task 2.
-
-fit trains one setting. It uses fold 0 unless --folds all is set.
-test trains on all 500 rows and scores the test set once, and will not overwrite an existing result.
-compare draws several saved fold-0 curves on one figure.
-"""
+"""Run Task 2: train an attention model, compare saved curves, or score the test set once."""
 
 import argparse
 import sys
@@ -15,7 +10,7 @@ sys.path.insert(0, str(ROOT))
 import numpy as np
 
 from housing.data import iter_folds, load_test, load_train
-from housing.engine import (
+from housing.training import (
     SEED,
     configure_threads,
     evaluate_mae,
@@ -23,12 +18,12 @@ from housing.engine import (
     prepare_batch,
     train_fold,
 )
-from housing.io_utils import load_json, save_json
-from housing.memory import build_memories
+from housing.result_files import load_json, save_json
+from housing.records_1990 import build_1990_records
 from housing.plots import plot_bars, plot_curve_grid, plot_overlay
 
-RESULTS = ROOT / "results" / "task2"
-FIGURES = ROOT / "figures" / "task2"
+RESULTS = ROOT / "outputs" / "results" / "task2"
+FIGURES = ROOT / "outputs" / "figures" / "task2"
 
 
 def main():
@@ -69,10 +64,10 @@ def main():
 def run_fit(args):
     """Train the setting given on the command line. Fold 0 by default; --folds all runs all five."""
     device = get_device()
-    memories, info = build_memories(device)
-    save_json(RESULTS / "memory_info.json", info)
+    memories, info = build_1990_records(device)
+    save_json(RESULTS / "records_1990_info.json", info)
     spec = spec_from_args(args)
-    memory = None if spec["kind"] == "mlp" else memories[spec["extra_dim"]]
+    records = None if spec["kind"] == "mlp" else memories[spec["extra_dim"]]
     df = load_train()
     splits = list(iter_folds(df))
     if args.folds == "0":
@@ -81,7 +76,7 @@ def run_fit(args):
     for fold, train_df, val_df in splits:
         print(f"{args.tag} fold {fold}", flush=True)
         _, _, hist = train_fold(
-            train_df, val_df, spec, args.lr, args.epochs, args.loss, memory, device, SEED
+            train_df, val_df, spec, args.lr, args.epochs, args.loss, records, device, SEED
         )
         folds.append({"fold": fold, **hist})
         print(f"  final val {hist['final_val_mae']:.0f}", flush=True)
@@ -101,8 +96,8 @@ def run_ablation(args):
     """Five-fold every row of a JSON plan. Each row changes only the component being removed."""
     plan = load_json(args.plan)
     device = get_device()
-    memories, info = build_memories(device)
-    save_json(RESULTS / "memory_info.json", info)
+    memories, info = build_1990_records(device)
+    save_json(RESULTS / "records_1990_info.json", info)
     df = load_train()
     rows = []
     for row in plan["rows"]:
@@ -120,11 +115,11 @@ def run_ablation(args):
         lr = row.get("lr", plan["lr"])
         epochs = row.get("epochs", plan["epochs"])
         loss_name = row.get("loss", plan["loss"])
-        memory = None if spec["kind"] == "mlp" else memories[spec["extra_dim"]]
+        records = None if spec["kind"] == "mlp" else memories[spec["extra_dim"]]
         folds = []
         print(f"ablation {row['tag']}", flush=True)
         for fold, train_df, val_df in iter_folds(df):
-            _, _, hist = train_fold(train_df, val_df, spec, lr, epochs, loss_name, memory, device, SEED)
+            _, _, hist = train_fold(train_df, val_df, spec, lr, epochs, loss_name, records, device, SEED)
             folds.append({
                 "fold": fold,
                 "final_val_mae": hist["final_val_mae"],
@@ -159,13 +154,13 @@ def run_test(args):
     if path.exists() and not args.force:
         raise SystemExit(f"{path} already exists; refusing to evaluate the test set again")
     device = get_device()
-    memories, _info = build_memories(device)
+    memories, _info = build_1990_records(device)
     spec = spec_from_args(args)
-    memory = None if spec["kind"] == "mlp" else memories[spec["extra_dim"]]
+    records = None if spec["kind"] == "mlp" else memories[spec["extra_dim"]]
     train_df = load_train().reset_index(drop=True)
     print(f"test train-all tag {args.tag}", flush=True)
     model, stats, hist = train_fold(
-        train_df, None, spec, args.lr, args.epochs, args.loss, memory, device, SEED
+        train_df, None, spec, args.lr, args.epochs, args.loss, records, device, SEED
     )
     batch = prepare_batch(
         load_test(),
@@ -175,7 +170,7 @@ def run_test(args):
         stats["sigma_y"],
         device,
     )
-    test_mae = evaluate_mae(model, batch, stats["mu_y"], stats["sigma_y"], memory)
+    test_mae = evaluate_mae(model, batch, stats["mu_y"], stats["sigma_y"], records)
     save_json(path, {
         "tag": args.tag,
         "test_mae": test_mae,
