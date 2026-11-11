@@ -16,7 +16,7 @@ Cross-attention 在 `housing/models.py` 的 `CrossAttentionRegressor`。`dk = 64
 source /vol/lab/ml/mlvenv/bin/activate
 ```
 
-这个环境是 Python 3.14.4、PyTorch 2.14.1+cu130、NumPy 2.5.3、pandas 3.0.6、matplotlib 3.11.2。CUDA 可用，所以训练走 GPU。
+这个环境是 Python 3.14.4、PyTorch 2.14.1+cu130、NumPy 2.5.3、pandas 3.0.6、matplotlib 3.11.2。这台机器上能看见的显卡是 GTX 1050 Ti。这份 PyTorch 没有对应的核，所以 `get_device()` 使用 CPU，下面的数字来自这次 CPU 运行。
 
 `requirements.txt` 列出的是这四个包的同样版本，给没有实验室环境的机器用：
 
@@ -150,18 +150,18 @@ python scripts/redraw_report_figures.py
 
 MAE 的单位是美元。± 是五折的样本标准差。交叉验证的数是第 2000 个 epoch 的验证 MAE。完整的表在 `outputs/results/summary.md`。
 
-Task 1 保留的设置是学习率 `1e-4`、2000 个 epoch、MAE 损失、dropout 0。五折交叉验证是 158235 ± 12221。用全部 500 条训练后，测试 MAE 是 162678。
+Task 1 保留的设置是学习率 `1e-4`、2000 个 epoch、MAE 损失、dropout 0。五折交叉验证是 158227 ± 12138。用全部 500 条训练后，测试 MAE 是 162687。
 
-矩匹配是 207049 ± 12189。用 1990 权重微调是 183501 ± 16896，高于同样设置下从头训练的 MLP。
+矩匹配是 207049 ± 12189。用 1990 权重微调是 183638 ± 16902，高于同样设置下从头训练的 MLP。
 
 在 attention 模型内部，起作用的改动是 LoRA rank 4。五折交叉验证：
 
 | 模型 | 交叉验证 MAE |
 | --- | ---: |
-| Task 1 MLP | 158235 ± 12221 |
-| LoRA rank 4 | 163665 ± 15480 |
-| LoRA + 房价傅里叶编码 | 176670 ± 10407 |
-| LoRA + layer norm | 175373 ± 16800 |
-| 完整 attention，不用 LoRA | 194242 ± 11586 |
+| Task 1 MLP | 158227 ± 12138 |
+| LoRA rank 4 | 163503 ± 15508 |
+| LoRA + 房价傅里叶编码 | 176596 ± 10442 |
+| LoRA + layer norm | 176419 ± 16720 |
+| 完整 attention，不用 LoRA | 194613 ± 10668 |
 
-房价傅里叶编码和 layer norm 的均值都高于 LoRA，但一个折的标准差仍和 LoRA 的区间重叠，所以两个改动都没有保留。测试集上，LoRA attention 是 165462，Task 1 MLP 是 162678。
+房价傅里叶编码和 layer norm 的均值都高于 LoRA，但一个折的标准差仍和 LoRA 的区间重叠，所以两个改动都没有保留。测试集上，LoRA attention 是 165214，Task 1 MLP 是 162687。

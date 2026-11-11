@@ -42,35 +42,36 @@ def main():
     args = parser.parse_args()
     configure_threads()
     if args.stage == "a1":
-        stage_a1()
+        stage_a1()  # 1A.1: learning-rate grid, fold 0, MSE, 2000 epochs
     elif args.stage == "after-a1":
+        # 1A.2 through 1B.2, once the learning rate has been chosen from the A1 curves.
         require_lr(args)
-        stage_a2(args.lr, parse_grid(args.dropout_grid))
-        a3 = stage_cv(args.lr, args.epochs, "mse", parse_grid(args.dropout_grid), "a3")
-        a4 = stage_cv(args.lr, args.epochs, "mae", parse_grid(args.dropout_grid), "a4")
+        stage_a2(args.lr, parse_grid(args.dropout_grid))  # 1A.2: dropout on fold 0
+        a3 = stage_cv(args.lr, args.epochs, "mse", parse_grid(args.dropout_grid), "a3")  # 1A.3
+        a4 = stage_cv(args.lr, args.epochs, "mae", parse_grid(args.dropout_grid), "a4")  # 1A.4: L1 loss
         selection = choose(a3, a4, args.lr, args.epochs)
         save_json(RESULTS / "selection.json", selection)
         print(
             f"selected {selection['loss']} dropout {selection['dropout']} "
             f"CV {selection['cv_mean']:.0f} ± {selection['cv_std']:.0f}"
         )
-        stage_b1(selection)
-        stage_b2(selection)
+        stage_b1(selection)  # 1B.1: moment matching, no gradient
+        stage_b2(selection)  # 1B.2: fine-tune the 1990 weights, and train once from scratch
     elif args.stage == "a2":
         require_lr(args)
-        stage_a2(args.lr, parse_grid(args.dropout_grid))
+        stage_a2(args.lr, parse_grid(args.dropout_grid))  # 1A.2: dropout on fold 0, MSE
     elif args.stage == "a3":
         require_lr(args)
-        stage_cv(args.lr, args.epochs, "mse", parse_grid(args.dropout_grid), "a3")
+        stage_cv(args.lr, args.epochs, "mse", parse_grid(args.dropout_grid), "a3")  # 1A.3: five-fold dropout, MSE
     elif args.stage == "a4":
         require_lr(args)
-        stage_cv(args.lr, args.epochs, "mae", parse_grid(args.dropout_grid), "a4")
+        stage_cv(args.lr, args.epochs, "mae", parse_grid(args.dropout_grid), "a4")  # 1A.4: five-fold dropout, MAE loss
     elif args.stage == "b1":
-        stage_b1(load_json(RESULTS / "selection.json"))
+        stage_b1(load_json(RESULTS / "selection.json"))  # 1B.1: moment matching
     elif args.stage == "b2":
-        stage_b2(load_json(RESULTS / "selection.json"))
+        stage_b2(load_json(RESULTS / "selection.json"))  # 1B.2: fine-tune versus training from scratch
     elif args.stage == "a5":
-        stage_a5(args.force)
+        stage_a5(args.force)  # 1A.5: retrain on all 500 rows and score the test set once
 
 
 def stage_a1():

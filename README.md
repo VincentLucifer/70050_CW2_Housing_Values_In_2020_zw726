@@ -16,7 +16,7 @@ TAs check the code in the lab environment `/vol/lab/ml/mlvenv`. On a lab machine
 source /vol/lab/ml/mlvenv/bin/activate
 ```
 
-That environment is Python 3.14.4, PyTorch 2.14.1+cu130, NumPy 2.5.3, pandas 3.0.6 and matplotlib 3.11.2. CUDA is available, so training uses the GPU.
+That environment is Python 3.14.4, PyTorch 2.14.1+cu130, NumPy 2.5.3, pandas 3.0.6 and matplotlib 3.11.2. On this machine the visible GPU is a GTX 1050 Ti. This PyTorch build has no kernel for it, so `get_device()` uses the CPU, and the numbers below come from that CPU run.
 
 `requirements.txt` lists those four packages for a machine that does not already have the lab environment:
 
@@ -150,18 +150,18 @@ Figures are under `outputs/figures/`. Numbers and the curves are under `outputs/
 
 MAE is in dollars. A ± value is the sample standard deviation across the five folds. Cross-validation numbers are the validation MAE at epoch 2000. The full tables are in `outputs/results/summary.md`.
 
-Task 1 keeps learning rate `1e-4`, 2000 epochs, MAE loss and dropout 0. Five-fold CV is 158235 ± 12221. After training on all 500 rows, the test MAE is 162678.
+Task 1 keeps learning rate `1e-4`, 2000 epochs, MAE loss and dropout 0. Five-fold CV is 158227 ± 12138. After training on all 500 rows, the test MAE is 162687.
 
-Moment matching scores 207049 ± 12189. Fine-tuning the 1990 weights scores 183501 ± 16896, above training the same MLP from scratch.
+Moment matching scores 207049 ± 12189. Fine-tuning the 1990 weights scores 183638 ± 16902, above training the same MLP from scratch.
 
 Inside the attention model, LoRA rank 4 is the change that matters. Five-fold CV:
 
 | model | CV MAE |
 | --- | ---: |
-| Task 1 MLP | 158235 ± 12221 |
-| LoRA rank 4 | 163665 ± 15480 |
-| LoRA + price Fourier | 176670 ± 10407 |
-| LoRA + layer norm | 175373 ± 16800 |
-| full attention, no LoRA | 194242 ± 11586 |
+| Task 1 MLP | 158227 ± 12138 |
+| LoRA rank 4 | 163503 ± 15508 |
+| LoRA + price Fourier | 176596 ± 10442 |
+| LoRA + layer norm | 176419 ± 16720 |
+| full attention, no LoRA | 194613 ± 10668 |
 
-Price Fourier and layer norm both sit above LoRA, and one fold standard deviation still overlaps the LoRA interval, so neither was kept. On the test set, LoRA attention scores 165462 and the Task 1 MLP scores 162678.
+Price Fourier and layer norm both sit above LoRA, and one fold standard deviation still overlaps the LoRA interval, so neither was kept. On the test set, LoRA attention scores 165214 and the Task 1 MLP scores 162687.

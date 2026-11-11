@@ -1,39 +1,39 @@
 {
-  "test_mae": 162677.68243607492,
-  "final_train_mae": 120945.61564491672,
+  "test_mae": 162686.62609757017,
+  "final_train_mae": 121226.22662582884,
   "settings": {
     "seed": 0,
     "lr": 0.0001,
     "epochs": 2000,
     "dropout": 0.0,
     "loss": "mae",
-    "cv_mean": 158235.21508594736,
-    "cv_std": 12220.786922478175,
+    "cv_mean": 158226.72087038998,
+    "cv_std": 12137.655547387183,
     "folds": [
       {
         "fold": 0,
-        "final_val_mae": 143660.047759622,
-        "final_train_mae": 117887.68802085164
+        "final_val_mae": 143621.22685860432,
+        "final_train_mae": 117811.42988325827
       },
       {
         "fold": 1,
-        "final_val_mae": 164043.69936170673,
-        "final_train_mae": 116121.03422253003
+        "final_val_mae": 164329.28389342106,
+        "final_train_mae": 116168.05034780441
       },
       {
         "fold": 2,
-        "final_val_mae": 150555.2330403926,
-        "final_train_mae": 119463.45019076437
+        "final_val_mae": 150613.5974464138,
+        "final_train_mae": 119689.35403538155
       },
       {
         "fold": 3,
-        "final_val_mae": 175318.23214403138,
-        "final_train_mae": 115076.18098400813
+        "final_val_mae": 174971.10936281635,
+        "final_train_mae": 114772.29373442162
       },
       {
         "fold": 4,
-        "final_val_mae": 157598.86312398405,
-        "final_train_mae": 120353.2767108766
+        "final_val_mae": 157598.38679069432,
+        "final_train_mae": 120338.91818454582
       }
     ],
     "reason": "lowest five-fold mean validation MAE at the final epoch"

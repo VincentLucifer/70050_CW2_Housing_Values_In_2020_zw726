@@ -30,20 +30,20 @@ def main():
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="cmd", required=True)
 
-    fit = sub.add_parser("fit")
+    fit = sub.add_parser("fit")  # 2A/2B on fold 0, or 2C/2D when --folds all
     add_model_args(fit)
     fit.add_argument("--tag", required=True)
     fit.add_argument("--folds", choices=["0", "all"], default="0")
 
-    ablation = sub.add_parser("ablation")
+    ablation = sub.add_parser("ablation")  # 2D: one JSON plan, five folds on every row
     ablation.add_argument("--plan", required=True)
 
-    test = sub.add_parser("test")
+    test = sub.add_parser("test")  # 2D: train on all 500 rows, then score the test set once
     add_model_args(test)
     test.add_argument("--tag", default="final")
     test.add_argument("--force", action="store_true")
 
-    compare = sub.add_parser("compare")
+    compare = sub.add_parser("compare")  # redraw a saved overlay; does not train
     compare.add_argument("--tags", required=True)
     compare.add_argument("--out", required=True)
     compare.add_argument("--title", default="Task 2")
@@ -64,6 +64,7 @@ def main():
 def run_fit(args):
     """Train the setting given on the command line. Fold 0 by default; --folds all runs all five."""
     device = get_device()
+    # Key 1 is the scalar 1990 price; key 64 is its Fourier encoding. The 1990 MLP is already frozen.
     memories, info = build_1990_records(device)
     save_json(RESULTS / "records_1990_info.json", info)
     spec = spec_from_args(args)
@@ -71,7 +72,7 @@ def run_fit(args):
     df = load_train()
     splits = list(iter_folds(df))
     if args.folds == "0":
-        splits = splits[:1]
+        splits = splits[:1]  # 2A and 2B use fold 0 only; 2C and 2D pass --folds all
     folds = []
     for fold, train_df, val_df in splits:
         print(f"{args.tag} fold {fold}", flush=True)
@@ -101,6 +102,7 @@ def run_ablation(args):
     df = load_train()
     rows = []
     for row in plan["rows"]:
+        # A row overrides the plan. Unset fields stay at the shared training settings.
         spec = {
             "kind": row.get("kind", plan.get("kind", "attn")),
             "dropout": row.get("hidden_dropout", plan.get("hidden_dropout", 0.0)),
@@ -121,6 +123,7 @@ def run_ablation(args):
         for fold, train_df, val_df in iter_folds(df):
             _, _, hist = train_fold(train_df, val_df, spec, lr, epochs, loss_name, records, device, SEED)
             folds.append({
+                # The ablation table only needs the final MAE, not the whole curve.
                 "fold": fold,
                 "final_val_mae": hist["final_val_mae"],
                 "final_train_mae": hist["final_train_mae"],
@@ -151,6 +154,7 @@ def run_ablation(args):
 def run_test(args):
     """Train on all 500 rows, then score the test set once. An existing result file is left alone."""
     path = RESULTS / "test_mae.json"
+    # The test set is scored once. --force is only for replacing a run from another machine.
     if path.exists() and not args.force:
         raise SystemExit(f"{path} already exists; refusing to evaluate the test set again")
     device = get_device()
@@ -161,7 +165,7 @@ def run_test(args):
     print(f"test train-all tag {args.tag}", flush=True)
     model, stats, hist = train_fold(
         train_df, None, spec, args.lr, args.epochs, args.loss, records, device, SEED
-    )
+    )  # val_df is None: the mean and std come from all 500 rows, and there is no validation curve
     batch = prepare_batch(
         load_test(),
         np.asarray(stats["mu_x"]),
@@ -208,7 +212,7 @@ def pack_result(tag, spec, lr, epochs, loss_name, folds):
     if len(folds) == 5:
         vals = [fold["final_val_mae"] for fold in folds]
         payload["cv_mean"] = float(np.mean(vals))
-        payload["cv_std"] = float(np.std(vals, ddof=1))
+        payload["cv_std"] = float(np.std(vals, ddof=1))  # sample std across folds, not the feature std
     return payload
 
 
@@ -231,15 +235,15 @@ def add_model_args(parser):
     """Flags shared by fit and test: dropout, LoRA, transferred initialisation, layer norm and the price encoding."""
     parser.add_argument("--lr", type=float, required=True)
     parser.add_argument("--epochs", type=int, default=2000)
-    parser.add_argument("--loss", choices=["mse", "mae"], default="mse")
-    parser.add_argument("--hidden-dropout", type=float, default=0.0)
-    parser.add_argument("--proj-dropout", type=float, default=0.0)
-    parser.add_argument("--attn-dropout", type=float, default=0.0)
-    parser.add_argument("--lora", type=int, default=0)
-    parser.add_argument("--transfer", action="store_true")
-    parser.add_argument("--layer-norm", action="store_true")
-    parser.add_argument("--price-fourier", action="store_true")
-    parser.add_argument("--kind", choices=["attn", "mlp"], default="attn")
+    parser.add_argument("--loss", choices=["mse", "mae"], default="mse")  # on the standardised price
+    parser.add_argument("--hidden-dropout", type=float, default=0.0)  # both ReLU layers of the 2020 MLP
+    parser.add_argument("--proj-dropout", type=float, default=0.0)  # entries of WQ, WK, WV
+    parser.add_argument("--attn-dropout", type=float, default=0.0)  # zero some a_ij, then renormalise the row
+    parser.add_argument("--lora", type=int, default=0)  # rank; 0 keeps the full projection matrices
+    parser.add_argument("--transfer", action="store_true")  # initialise the MLP from the 1990 weights
+    parser.add_argument("--layer-norm", action="store_true")  # 2C: LayerNorm before adding h2 and phi
+    parser.add_argument("--price-fourier", action="store_true")  # 2C: 64-d Fourier features of the 1990 price
+    parser.add_argument("--kind", choices=["attn", "mlp"], default="attn")  # mlp is the Task 1A network, with no attention
 
 
 if __name__ == "__main__":

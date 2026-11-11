@@ -36,8 +36,24 @@ def set_seed(seed):
 
 
 def get_device():
-    """Use CUDA when this PyTorch build can see a GPU. Otherwise stay on CPU."""
-    return torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    """Use CUDA when a tensor can actually run there. Otherwise stay on CPU.
+
+    torch.cuda.is_available() is true on a GPU this PyTorch build cannot execute,
+    such as a GTX 1050 Ti with the lab cu130 wheels. A one-element probe catches that
+    and the rest of the run stays on CPU.
+    """
+    if not torch.cuda.is_available():
+        return torch.device("cpu")
+    try:
+        torch.zeros(1, device="cuda")
+        torch.cuda.synchronize()
+    except Exception as exc:
+        print(
+            f"CUDA is visible but not usable ({type(exc).__name__}: {exc}). Using CPU.",
+            flush=True,
+        )
+        return torch.device("cpu")
+    return torch.device("cuda")
 
 
 def prepare_batch(df, mu_x, sigma_x, mu_y, sigma_y, device):
@@ -114,21 +130,25 @@ def evaluate_mae(model, batch, mu_y, sigma_y, records, chunk=512):
 def fit(model, train_batch, val_batch, mu_y, sigma_y, lr, epochs, loss_name, records):
     """MSE or L1 on the standardised price. Stop early if the training MAE blows up, which is what a learning rate that is too large does."""
     x, y_std, _, phi = train_batch
+    # Frozen weights stay out of Adam: the 1990 MLP, and the LoRA base matrices.
     params = [p for p in model.parameters() if p.requires_grad]
     opt = torch.optim.Adam(params, lr=lr)
+    # The loss is on the standardised price. The curves below are dollar MAE, which is a different number.
     criterion = nn.MSELoss() if loss_name == "mse" else nn.L1Loss()
     train_mae = []
     val_mae = []
 
     def record():
+        # evaluate_mae switches to eval(), so dropout is off for both curves.
         train_mae.append(evaluate_mae(model, train_batch, mu_y, sigma_y, records))
         if val_batch is not None:
             val_mae.append(evaluate_mae(model, val_batch, mu_y, sigma_y, records))
 
-    record()
+    record()  # index 0 is the network before any gradient step
     exploded = False
     steps = 0
     for step in range(1, epochs + 1):
+        # Full batch: one epoch is one Adam step.
         model.train()
         opt.zero_grad(set_to_none=True)
         pred = model(x, phi, records)
@@ -141,6 +161,7 @@ def fit(model, train_batch, val_batch, mu_y, sigma_y, lr, epochs, loss_name, rec
         steps = step
         record()
         latest = train_mae[-1]
+        # A learning rate that is too large sends the dollar error past 1e8 within a few steps.
         if latest is None or not math.isfinite(latest) or latest > 1e8:
             exploded = True
             break
@@ -159,6 +180,7 @@ def fit(model, train_batch, val_batch, mu_y, sigma_y, lr, epochs, loss_name, rec
     if val_mae:
         history["val_mae"] = val_mae
         history["final_val_mae"] = val_mae[-1]
+        # best_epoch counts the initial record, so 0 means the step before training.
         best_i = min(
             range(len(val_mae)),
             key=lambda i: val_mae[i] if math.isfinite(val_mae[i]) else math.inf,

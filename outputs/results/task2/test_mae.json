@@ -1,7 +1,7 @@
 {
   "tag": "final_lora",
-  "test_mae": 165462.17659661206,
-  "final_train_mae": 99681.6645682286,
+  "test_mae": 165214.43641359327,
+  "final_train_mae": 99792.1902368812,
   "spec": {
     "kind": "attn",
     "dropout": 0.0,

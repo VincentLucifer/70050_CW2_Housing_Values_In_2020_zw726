@@ -88,10 +88,15 @@ def main():
     report.mkdir(parents=True, exist_ok=True)
     copies = [
         fig1 / "1a1_learning_rate.png",
+        fig1 / "1a2_dropout.png",
+        fig1 / "1a4_mse_vs_mae.png",
+        fig1 / "1b2_finetune.png",
+        fig2 / "a2_baseline.png",
         fig2 / "2a3_dropout_val.png",
         fig2 / "2a4_lora_val.png",
         fig2 / "2b_transfer_val.png",
         fig2 / "2c_cv.png",
+        fig2 / "2d_ablation.png",
     ]
     for path in copies:
         shutil.copyfile(path, report / path.name)
