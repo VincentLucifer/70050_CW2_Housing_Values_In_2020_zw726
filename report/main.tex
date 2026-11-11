@@ -1,5 +1,7 @@
 \documentclass[10pt]{article}
 \usepackage[margin=0.85in]{geometry}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.45em plus 0.1em minus 0.1em}
 \usepackage{graphicx}
 \usepackage{booktabs}
 \usepackage{amsmath}
@@ -13,8 +15,6 @@
 
 \begin{document}
 \maketitle
-
-\noindent I used Grok 4.7 (xAI), through Cursor (\texttt{https://cursor.com}, \texttt{https://x.ai}), to read the specification, draft and revise the code, and edit the wording of this report. The architecture, the loss, the standardisation, the given folds and the single use of the test set follow the specification. The learning rate, the dropout and the training budget were taken from the curves below.
 
 \section{Setup}
 Each example has six inputs, in the order stored with the 1990 network: median income, population, households, housing age, latitude and longitude. The target is median house value, in dollars. Training and model selection use only the 500 rows in \texttt{housing\_2020\_train.csv}. The fold column is used as given: five folds of 100. The test file is read twice in the whole project, once for Task~1A and once for Task~2D.
@@ -134,4 +134,7 @@ Remove attention & no & no & $158{,}235 \pm 12{,}221$ \\
 \end{figure}
 
 The LoRA model was then trained on all 500 rows, with the standardisation recomputed on those rows, and scored once on the test set. The test MAE is \$165{,}462. The Task 1A MLP, trained the same way, has test MAE \$162{,}678. The test set agrees with the cross-validation: the two models are close, and the plain MLP is slightly ahead.
+
+\section*{Use of AI}
+I used Grok 4.7 (xAI), through Cursor (\texttt{https://cursor.com}, \texttt{https://x.ai}), to read the specification, draft and revise the code, and edit the wording of this report. The architecture, the loss, the standardisation, the given folds and the single use of the test set follow the specification. The learning rate, the dropout and the training budget were taken from the curves above.
 \end{document}
