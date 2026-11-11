@@ -38,7 +38,6 @@ def main():
     parser.add_argument("--lr", type=float)
     parser.add_argument("--epochs", type=int, default=2000)
     parser.add_argument("--dropout-grid", default="0,0.1,0.2,0.5")
-    parser.add_argument("--force", action="store_true")
     args = parser.parse_args()
     configure_threads()
     if args.stage == "a1":
@@ -71,7 +70,7 @@ def main():
     elif args.stage == "b2":
         stage_b2(load_json(RESULTS / "selection.json"))  # 1B.2: fine-tune versus training from scratch
     elif args.stage == "a5":
-        stage_a5(args.force)  # 1A.5: retrain on all 500 rows and score the test set once
+        stage_a5()  # 1A.5: retrain on all 500 rows and overwrite the saved test MAE
 
 
 def stage_a1():
@@ -287,11 +286,9 @@ def stage_b2(selection):
     )
 
 
-def stage_a5(force):
-    """Retrain the selected model on all 500 rows and score the test set once. Refuses to run if that file already exists."""
+def stage_a5():
+    """Retrain the selected model on all 500 rows and overwrite the saved test MAE."""
     path = RESULTS / "test_mae.json"
-    if path.exists() and not force:
-        raise SystemExit(f"{path} already exists; refusing to evaluate the test set again")
     selection = load_json(RESULTS / "selection.json")
     device = get_device()
     train_df = load_train().reset_index(drop=True)

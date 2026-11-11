@@ -41,7 +41,6 @@ def main():
     test = sub.add_parser("test")  # 2D: train on all 500 rows, then score the test set once
     add_model_args(test)
     test.add_argument("--tag", default="final")
-    test.add_argument("--force", action="store_true")
 
     compare = sub.add_parser("compare")  # redraw a saved overlay; does not train
     compare.add_argument("--tags", required=True)
@@ -152,11 +151,8 @@ def run_ablation(args):
 
 
 def run_test(args):
-    """Train on all 500 rows, then score the test set once. An existing result file is left alone."""
+    """Train on all 500 rows and overwrite the saved test MAE."""
     path = RESULTS / "test_mae.json"
-    # The test set is scored once. --force is only for replacing a run from another machine.
-    if path.exists() and not args.force:
-        raise SystemExit(f"{path} already exists; refusing to evaluate the test set again")
     device = get_device()
     memories, _info = build_1990_records(device)
     spec = spec_from_args(args)

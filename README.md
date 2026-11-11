@@ -33,7 +33,7 @@ python scripts/run_task1.py --stage a5
 python scripts/run_task2.py test --tag final_lora --lr 1e-4 --epochs 2000 --loss mae --lora 4
 ```
 
-Each of those stops if its result file already exists.
+Running either command again overwrites its result file.
 
 ## Code
 
@@ -104,21 +104,55 @@ flowchart TB
 Learning rate chosen from the fold-0 curves: `1e-4`. Epoch budget: 2000. Selected model, by lowest five-fold mean validation MAE: MAE loss, dropout 0.
 
 ```bash
+# Loading check: the 1990 network, the parameter counts, and the given folds. Does not read the test set.
 python scripts/check_setup.py
+
+# 1A.1: fold 0 is validation, folds 1–4 are training. MSE, a grid of learning rates. Fixed at 2000 epochs.
 python scripts/run_task1.py --stage a1
+
+# 1A.2: still fold 0 and MSE, at the chosen learning rate 1e-4. Only the dropout on the two hidden layers changes.
 python scripts/run_task1.py --stage a2 --lr 1e-4
+
+# 1A.3: five folds. The loss stays MSE, and dropout is tuned at the same learning rate and 2000 epochs.
 python scripts/run_task1.py --stage a3 --lr 1e-4 --epochs 2000
+
+# 1A.4: the loss becomes the MAE of the standardised price, and dropout is tuned again with five folds. Everything else matches 1A.3.
 python scripts/run_task1.py --stage a4 --lr 1e-4 --epochs 2000
+
+# 1B.1: the 1990 weights stay fixed. Only the standardisation is swapped for the mean and standard deviation of the other 400 rows. No gradient.
 python scripts/run_task1.py --stage b1
+
+# 1B.2: train from the 1990 weights, and train once from scratch with the same settings, then compare the two.
 python scripts/run_task1.py --stage b2
+
+# 1A.5: recompute the mean and standard deviation on all 500 rows, train the selected model, and overwrite the test MAE.
 python scripts/run_task1.py --stage a5
 ```
 
-`b1` and `b2` read `outputs/results/task1/selection.json`, which is written by the selection step from the A3 and A4 tables. A1 and A2 always train for 2000 epochs.
+`b1` and `b2` read `outputs/results/task1/selection.json`, which holds the chosen learning rate, epoch budget, loss and dropout. The `a3` and `a4` commands above only write their own cross-validation tables. They do not update that file. To choose again from the two tables and write it, run `python scripts/run_task1.py --stage after-a1 --lr 1e-4 --epochs 2000`. That continues through 1A.2 to 1B.2. A1 and A2 always train for 2000 epochs.
 
 ## Task 2
 
-Same learning rate, loss and epoch budget as Task 1. Fold 0 was used to compare regularisers. Five-fold CV was used for the architecture comparison and the ablation. Dropout on hidden units is inverted dropout. Dropout on `W_Q`, `W_K`, `W_V` is inverted dropout on the entries of the effective weight. Dropout on attention weights zeroes entries of `a_ij` and renormalises each row. LoRA matrices `B` start at zero and `W0` is frozen.
+The learning rate, loss and epoch budget match Task 1: `1e-4`, MAE, 2000. Every `fit` command below uses that trio. The table states the model that tag actually trains. Without `--folds` the run uses fold 0. `--folds all` is the five-fold run. The file is `outputs/results/task2/<tag>.json`, and running the command again overwrites it.
+
+Dropout on hidden units is inverted dropout. Dropout on `W_Q`, `W_K`, `W_V` is inverted dropout on the entries of the effective weight. Dropout on attention weights zeroes entries of `a_ij` and renormalises each row. LoRA matrices `B` start at zero and `W0` is frozen.
+
+| Part | tag | Model |
+| --- | --- | --- |
+| 2A.2 | `a2_baseline` | Full attention, no dropout and no LoRA |
+| 2A.3 | `a3_hidden_0.1`, `a3_hidden_0.5` | Full attention, dropout 0.1 or 0.5 on both hidden layers |
+| 2A.3 | `a3_proj_0.1` | Full attention, dropout 0.1 on the entries of the three projections |
+| 2A.3 | `a3_attn_0.1` | Full attention, dropout 0.1 on the attention weights |
+| 2A.4 | `a4_lora` | The three projections use LoRA rank 4 |
+| 2A.4 | `a4_lora_proj` | LoRA rank 4, with dropout 0.1 on the projection entries |
+| 2B.1 | `b1_transfer` | Full attention, with the MLP started from the 1990 weights |
+| 2B.2 | `b2_transfer_lora` | LoRA rank 4, with the MLP started from the 1990 weights |
+| 2B.2 | `b2_transfer_lora_proj` | LoRA rank 4, 1990 initialisation, projection dropout 0.1 |
+| 2C | `cv_lora` | LoRA rank 4, five folds |
+| 2C | `cv_lora_fourier` | Five-fold LoRA rank 4, with the 1990 price as a 64-dimensional Fourier code |
+| 2C | `cv_lora_ln` | Five-fold LoRA rank 4, with LayerNorm on the hidden state and the position code before they are added |
+| 2D | `cv_attn` | Full attention, no LoRA, five folds |
+| 2D | `final_lora` (`test`) | LoRA rank 4 trained on all 500 rows, then scored on the test set |
 
 ```bash
 python scripts/run_task2.py fit --tag a2_baseline --lr 1e-4 --epochs 2000 --loss mae

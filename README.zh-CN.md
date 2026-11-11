@@ -33,7 +33,7 @@ python scripts/run_task1.py --stage a5
 python scripts/run_task2.py test --tag final_lora --lr 1e-4 --epochs 2000 --loss mae --lora 4
 ```
 
-结果文件已经在的话，对应命令会停下来，不会再评一次。
+再跑一次会覆盖原来的结果文件。
 
 ## 代码
 
@@ -104,21 +104,55 @@ flowchart TB
 学习率是按 fold 0 的曲线定的：`1e-4`。训练预算 2000 个 epoch。按五折平均验证 MAE 最低选出的模型是：MAE 损失，dropout 0。
 
 ```bash
+# 加载检查：1990 网络、参数量、给定的折。不读测试集。
 python scripts/check_setup.py
+
+# 1A.1：fold 0 做验证，1–4 做训练。MSE，比较一组学习率。固定 2000 个 epoch。
 python scripts/run_task1.py --stage a1
+
+# 1A.2：还是 fold 0 和 MSE，学习率用上面选定的 1e-4。只改两个隐藏层的 dropout。
 python scripts/run_task1.py --stage a2 --lr 1e-4
+
+# 1A.3：五折。损失仍是 MSE，用同一学习率和 2000 个 epoch 调 dropout。
 python scripts/run_task1.py --stage a3 --lr 1e-4 --epochs 2000
+
+# 1A.4：损失换成标准化房价的 MAE，dropout 再用五折调一遍。其余设置和 1A.3 相同。
 python scripts/run_task1.py --stage a4 --lr 1e-4 --epochs 2000
+
+# 1B.1：1990 权重不动，只把标准化换成该折外面 400 条的均值和标准差。没有梯度。
 python scripts/run_task1.py --stage b1
+
+# 1B.2：用 1990 权重初始化再训练，并用同样的设置从头训练一遍，放在一起比。
 python scripts/run_task1.py --stage b2
+
+# 1A.5：用全部 500 条重算均值和标准差，训练选定的模型，在测试集上覆盖一次 MAE。
 python scripts/run_task1.py --stage a5
 ```
 
-`b1` 和 `b2` 读的是 `outputs/results/task1/selection.json`。这个文件由 A3、A4 的表选出设置之后写出来。A1 和 A2 固定训练 2000 个 epoch。
+`b1` 和 `b2` 读的是 `outputs/results/task1/selection.json`，里面是已经选定的学习率、轮数、损失和 dropout。上面的 `a3`、`a4` 只写各自的交叉验证表，不更新这个文件。要按这两张表重新选出设置并写上，用 `python scripts/run_task1.py --stage after-a1 --lr 1e-4 --epochs 2000`，它会接着跑 1A.2 到 1B.2。A1 和 A2 固定训练 2000 个 epoch。
 
 ## Task 2
 
-学习率、损失和 epoch 预算与 Task 1 相同。正则的比较用 fold 0。结构比较和消融用五折。隐藏层的 dropout 是 inverted dropout。`W_Q`、`W_K`、`W_V` 上的 dropout 是对有效权重的每个元素做 inverted dropout。Attention 权重上的 dropout 会把 `a_ij` 的一些项置零，再按行重新归一。LoRA 的 `B` 从全 0 开始，`W0` 冻结。
+学习率、损失和 epoch 预算与 Task 1 相同：`1e-4`、MAE、2000。下面每条 `fit` 都用这一组，表里写的是该 tag 实际训练的模型。不写 `--folds` 时只用 fold 0；`--folds all` 才是五折。结果写到 `outputs/results/task2/<tag>.json`，再跑会覆盖。
+
+隐藏层的 dropout 是 inverted dropout。`W_Q`、`W_K`、`W_V` 上的 dropout 是对有效权重的每个元素做 inverted dropout。Attention 权重上的 dropout 会把 `a_ij` 的一些项置零，再按行重新归一。LoRA 的 `B` 从全 0 开始，`W0` 冻结。
+
+| 小问 | tag | 模型 |
+| --- | --- | --- |
+| 2A.2 | `a2_baseline` | 完整 attention，不用 dropout，也不用 LoRA |
+| 2A.3 | `a3_hidden_0.1`、`a3_hidden_0.5` | 完整 attention，两个隐藏层的 dropout 为 0.1 或 0.5 |
+| 2A.3 | `a3_proj_0.1` | 完整 attention，三个投影矩阵的元素 dropout 为 0.1 |
+| 2A.3 | `a3_attn_0.1` | 完整 attention，attention 权重的 dropout 为 0.1 |
+| 2A.4 | `a4_lora` | 三个投影用 LoRA rank 4 |
+| 2A.4 | `a4_lora_proj` | LoRA rank 4，投影矩阵的元素 dropout 为 0.1 |
+| 2B.1 | `b1_transfer` | 完整 attention，MLP 从 1990 权重开始 |
+| 2B.2 | `b2_transfer_lora` | LoRA rank 4，MLP 从 1990 权重开始 |
+| 2B.2 | `b2_transfer_lora_proj` | LoRA rank 4，1990 初始化，投影 dropout 为 0.1 |
+| 2C | `cv_lora` | LoRA rank 4，五折 |
+| 2C | `cv_lora_fourier` | 五折的 LoRA rank 4，1990 房价是 64 维傅里叶编码 |
+| 2C | `cv_lora_ln` | 五折的 LoRA rank 4，隐藏状态和位置编码先做 LayerNorm 再相加 |
+| 2D | `cv_attn` | 完整 attention，不用 LoRA，五折 |
+| 2D | `final_lora`（`test`） | 用全部 500 条训练 LoRA rank 4，并在测试集上记 MAE |
 
 ```bash
 python scripts/run_task2.py fit --tag a2_baseline --lr 1e-4 --epochs 2000 --loss mae
