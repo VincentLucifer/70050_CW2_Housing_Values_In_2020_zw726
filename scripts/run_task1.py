@@ -1,0 +1,381 @@
+"""Entry point for Task 1.
+
+a1 and a2 plot learning-rate and dropout curves on fold 0, for 2000 epochs.
+a3 and a4 are five-fold. a5 is the only stage that trains on all 500 rows and reads the test set.
+b1 is moment matching. b2 fine-tunes from the 1990 weights.
+"""
+
+import argparse
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+import numpy as np
+
+from housing.data import iter_folds, load_test, load_train
+from housing.engine import (
+    SEED,
+    configure_threads,
+    evaluate_mae,
+    get_device,
+    prepare_batch,
+    set_seed,
+    train_fold,
+)
+from housing.io_utils import load_json, save_json
+from housing.models import MLP
+from housing.plots import plot_bars, plot_curve_grid, plot_grouped_bars, plot_pair
+
+RESULTS = ROOT / "results" / "task1"
+FIGURES = ROOT / "figures" / "task1"
+LR_GRID = [1e-5, 1e-4, 1e-3, 1e-2, 1e-1, 1.0]
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--stage",
+        required=True,
+        choices=["a1", "a2", "a3", "a4", "b1", "b2", "a5", "after-a1"],
+    )
+    parser.add_argument("--lr", type=float)
+    parser.add_argument("--epochs", type=int, default=2000)
+    parser.add_argument("--dropout-grid", default="0,0.1,0.2,0.5")
+    parser.add_argument("--force", action="store_true")
+    args = parser.parse_args()
+    configure_threads()
+    if args.stage == "a1":
+        stage_a1()
+    elif args.stage == "after-a1":
+        require_lr(args)
+        stage_a2(args.lr, parse_grid(args.dropout_grid))
+        a3 = stage_cv(args.lr, args.epochs, "mse", parse_grid(args.dropout_grid), "a3")
+        a4 = stage_cv(args.lr, args.epochs, "mae", parse_grid(args.dropout_grid), "a4")
+        selection = choose(a3, a4, args.lr, args.epochs)
+        save_json(RESULTS / "selection.json", selection)
+        print(
+            f"selected {selection['loss']} dropout {selection['dropout']} "
+            f"CV {selection['cv_mean']:.0f} ± {selection['cv_std']:.0f}"
+        )
+        stage_b1(selection)
+        stage_b2(selection)
+    elif args.stage == "a2":
+        require_lr(args)
+        stage_a2(args.lr, parse_grid(args.dropout_grid))
+    elif args.stage == "a3":
+        require_lr(args)
+        stage_cv(args.lr, args.epochs, "mse", parse_grid(args.dropout_grid), "a3")
+    elif args.stage == "a4":
+        require_lr(args)
+        stage_cv(args.lr, args.epochs, "mae", parse_grid(args.dropout_grid), "a4")
+    elif args.stage == "b1":
+        stage_b1(load_json(RESULTS / "selection.json"))
+    elif args.stage == "b2":
+        stage_b2(load_json(RESULTS / "selection.json"))
+    elif args.stage == "a5":
+        stage_a5(args.force)
+
+
+def stage_a1():
+    """Learning-rate grid on fold 0, with MSE and a budget of 2000 epochs. A diverging run stops early."""
+    df = load_train()
+    _, train_df, val_df = next(iter_folds(df))
+    device = get_device()
+    runs = []
+    panels = []
+    for lr in LR_GRID:
+        print(f"A1 lr {lr:g}", flush=True)
+        spec = mlp_spec(0.0, transfer=False)
+        _, _, hist = train_fold(train_df, val_df, spec, lr, 2000, "mse", None, device, SEED)
+        runs.append(summarise_run(lr, hist))
+        panels.append((f"lr {lr:g}", hist["train_mae"], hist["val_mae"]))
+    plot_curve_grid(panels, FIGURES / "1a1_learning_rate.png", "Task 1A.1, fold 0, MSE, 2000 epochs")
+    save_json(RESULTS / "a1.json", {"seed": SEED, "epochs": 2000, "loss": "mse", "fold": 0, "runs": runs})
+    print_runs(runs)
+
+
+def stage_a2(lr, grid):
+    """Same learning rate, only the dropout rate changes. Still fold 0 only."""
+    df = load_train()
+    _, train_df, val_df = next(iter_folds(df))
+    device = get_device()
+    runs = []
+    panels = []
+    for dropout in grid:
+        print(f"A2 dropout {dropout:g}", flush=True)
+        _, _, hist = train_fold(
+            train_df, val_df, mlp_spec(dropout, False), lr, 2000, "mse", None, device, SEED
+        )
+        runs.append({"dropout": dropout, **summarise_hist(hist)})
+        panels.append((f"dropout {dropout:g}", hist["train_mae"], hist["val_mae"]))
+    plot_curve_grid(
+        panels,
+        FIGURES / "1a2_dropout.png",
+        f"Task 1A.2, fold 0, lr {lr:g}, MSE, 2000 epochs",
+    )
+    save_json(RESULTS / "a2.json", {"seed": SEED, "lr": lr, "epochs": 2000, "loss": "mse", "runs": runs})
+    for row in runs:
+        print(
+            f"  dropout {row['dropout']:g}  train {row['final_train_mae']:.0f}  "
+            f"val {row['final_val_mae']:.0f}"
+        )
+
+
+def stage_cv(lr, epochs, loss_name, grid, tag):
+    """Five-fold search over dropout. The tag separates the MSE runs (a3) from the MAE-loss runs (a4)."""
+    df = load_train()
+    device = get_device()
+    rows = []
+    for dropout in grid:
+        fold_rows = []
+        print(f"{tag} {loss_name} dropout {dropout:g}", flush=True)
+        for fold, train_df, val_df in iter_folds(df):
+            _, _, hist = train_fold(
+                train_df, val_df, mlp_spec(dropout, False), lr, epochs, loss_name, None, device, SEED
+            )
+            fold_rows.append({"fold": fold, "final_val_mae": hist["final_val_mae"], "final_train_mae": hist["final_train_mae"]})
+            print(f"  fold {fold} val {hist['final_val_mae']:.0f}", flush=True)
+        vals = [row["final_val_mae"] for row in fold_rows]
+        mean = float(np.mean(vals))
+        std = float(np.std(vals, ddof=1))
+        rows.append({
+            "dropout": dropout,
+            "loss": loss_name,
+            "cv_mean": mean,
+            "cv_std": std,
+            "folds": fold_rows,
+        })
+        print(f"  CV {mean:.0f} ± {std:.0f}")
+    save_json(RESULTS / f"{tag}.json", {"seed": SEED, "lr": lr, "epochs": epochs, "loss": loss_name, "rows": rows})
+    plot_bars(
+        [f"{row['dropout']:g}" for row in rows],
+        [row["cv_mean"] for row in rows],
+        [row["cv_std"] for row in rows],
+        FIGURES / f"1{tag}_dropout_cv.png",
+        f"Task 1{tag.upper()}, {loss_name.upper()}, lr {lr:g}, {epochs} epochs",
+    )
+    if tag == "a4" and (RESULTS / "a3.json").exists():
+        a3 = load_json(RESULTS / "a3.json")
+        plot_grouped_bars(
+            [f"{row['dropout']:g}" for row in rows],
+            [
+                ("MSE", [row["cv_mean"] for row in a3["rows"]], [row["cv_std"] for row in a3["rows"]]),
+                ("MAE", [row["cv_mean"] for row in rows], [row["cv_std"] for row in rows]),
+            ],
+            FIGURES / "1a4_mse_vs_mae.png",
+            "Task 1A.3–A4, five-fold CV",
+        )
+    return rows
+
+
+def choose(a3, a4, lr, epochs):
+    """Pick the cell with the lowest mean validation MAE. Ties prefer the smaller dropout, then MSE."""
+    candidates = list(a3) + list(a4)
+    best = min(candidates, key=lambda row: (row["cv_mean"], row["dropout"], 0 if row["loss"] == "mse" else 1))
+    return {
+        "seed": SEED,
+        "lr": lr,
+        "epochs": epochs,
+        "dropout": best["dropout"],
+        "loss": best["loss"],
+        "cv_mean": best["cv_mean"],
+        "cv_std": best["cv_std"],
+        "folds": best["folds"],
+        "reason": "lowest five-fold mean validation MAE at the final epoch",
+    }
+
+
+def stage_b1(selection):
+    """Keep the 1990 weights fixed and swap in the 2020 training statistics of each fold."""
+    df = load_train()
+    device = get_device()
+    set_seed(SEED)
+    net = MLP(dropout=0.0)
+    from housing.data import PATH_MLP
+    net.load_mlp(PATH_MLP)
+    net.to(device)
+    net.eval()
+    fold_rows = []
+    for fold, train_df, val_df in iter_folds(df):
+        from housing.data import fit_stats
+        mu_x, sigma_x, mu_y, sigma_y = fit_stats(train_df)
+        batch = prepare_batch(val_df, mu_x, sigma_x, mu_y, sigma_y, device)
+        mae = evaluate_mae(net, batch, mu_y, sigma_y, None)
+        fold_rows.append({"fold": fold, "final_val_mae": mae})
+        print(f"B1 fold {fold} val {mae:.0f}", flush=True)
+    vals = [row["final_val_mae"] for row in fold_rows]
+    result = {
+        "cv_mean": float(np.mean(vals)),
+        "cv_std": float(np.std(vals, ddof=1)),
+        "folds": fold_rows,
+        "reference_cv_mean": selection["cv_mean"],
+        "reference_cv_std": selection["cv_std"],
+        "reference": "Task 1A selected model",
+    }
+    save_json(RESULTS / "b1.json", result)
+    plot_bars(
+        ["Task 1A MLP", "Moment matching"],
+        [selection["cv_mean"], result["cv_mean"]],
+        [selection["cv_std"], result["cv_std"]],
+        FIGURES / "1b1_moment_matching.png",
+        "Task 1B.1, five-fold CV",
+    )
+    print(f"B1 CV {result['cv_mean']:.0f} ± {result['cv_std']:.0f}")
+    print(f"1A CV {selection['cv_mean']:.0f} ± {selection['cv_std']:.0f}")
+
+
+def stage_b2(selection):
+    """Same learning rate, loss, dropout and budget. One run starts from scratch, the other from the 1990 weights."""
+    df = load_train()
+    device = get_device()
+    curves = {}
+    summaries = {}
+    for name, transfer in (("scratch", False), ("finetune", True)):
+        fold_rows = []
+        print(f"B2 {name}", flush=True)
+        for fold, train_df, val_df in iter_folds(df):
+            _, _, hist = train_fold(
+                train_df,
+                val_df,
+                mlp_spec(selection["dropout"], transfer),
+                selection["lr"],
+                selection["epochs"],
+                selection["loss"],
+                None,
+                device,
+                SEED,
+            )
+            fold_rows.append({
+                "fold": fold,
+                "final_val_mae": hist["final_val_mae"],
+                "final_train_mae": hist["final_train_mae"],
+                "train_mae": hist["train_mae"],
+                "val_mae": hist["val_mae"],
+            })
+            print(f"  fold {fold} val {hist['final_val_mae']:.0f}", flush=True)
+        vals = [row["final_val_mae"] for row in fold_rows]
+        summaries[name] = {
+            "cv_mean": float(np.mean(vals)),
+            "cv_std": float(np.std(vals, ddof=1)),
+            "folds": [{"fold": row["fold"], "final_val_mae": row["final_val_mae"]} for row in fold_rows],
+        }
+        curves[name] = next(row for row in fold_rows if row["fold"] == 0)
+        print(f"  CV {summaries[name]['cv_mean']:.0f} ± {summaries[name]['cv_std']:.0f}")
+    plot_pair(
+        curves["scratch"],
+        curves["finetune"],
+        "from scratch",
+        "1990 init",
+        FIGURES / "1b2_finetune.png",
+        "Task 1B.2, fold 0, same training settings",
+    )
+    save_json(
+        RESULTS / "b2.json",
+        {
+            "settings": {
+                "lr": selection["lr"],
+                "epochs": selection["epochs"],
+                "dropout": selection["dropout"],
+                "loss": selection["loss"],
+                "seed": SEED,
+            },
+            "scratch": summaries["scratch"],
+            "finetune": summaries["finetune"],
+            "fold0": {
+                "scratch": {"train_mae": curves["scratch"]["train_mae"], "val_mae": curves["scratch"]["val_mae"]},
+                "finetune": {"train_mae": curves["finetune"]["train_mae"], "val_mae": curves["finetune"]["val_mae"]},
+            },
+        },
+    )
+
+
+def stage_a5(force):
+    """Retrain the selected model on all 500 rows and score the test set once. Refuses to run if that file already exists."""
+    path = RESULTS / "test_mae.json"
+    if path.exists() and not force:
+        raise SystemExit(f"{path} already exists; refusing to evaluate the test set again")
+    selection = load_json(RESULTS / "selection.json")
+    device = get_device()
+    train_df = load_train().reset_index(drop=True)
+    print("A5 train on all 500", flush=True)
+    model, stats, hist = train_fold(
+        train_df,
+        None,
+        mlp_spec(selection["dropout"], False),
+        selection["lr"],
+        selection["epochs"],
+        selection["loss"],
+        None,
+        device,
+        SEED,
+    )
+    test_batch = prepare_batch(
+        load_test(),
+        np.asarray(stats["mu_x"]),
+        np.asarray(stats["sigma_x"]),
+        stats["mu_y"],
+        stats["sigma_y"],
+        device,
+    )
+    test_mae = evaluate_mae(model, test_batch, stats["mu_y"], stats["sigma_y"], None)
+    payload = {
+        "test_mae": test_mae,
+        "final_train_mae": hist["final_train_mae"],
+        "settings": selection,
+    }
+    save_json(path, payload)
+    print(f"A5 test MAE {test_mae:.1f}")
+
+
+def mlp_spec(dropout, transfer):
+    return {
+        "kind": "mlp",
+        "dropout": dropout,
+        "transfer": transfer,
+    }
+
+
+def summarise_run(lr, hist):
+    row = {"lr": lr, **summarise_hist(hist)}
+    return row
+
+
+def summarise_hist(hist):
+    train0 = hist["train_mae"][0]
+    return {
+        "epoch0_train_mae": train0,
+        "epoch0_val_mae": hist["val_mae"][0],
+        "final_train_mae": hist["final_train_mae"],
+        "final_val_mae": hist["final_val_mae"],
+        "best_val_mae": hist["best_val_mae"],
+        "best_epoch": hist["best_epoch"],
+        "exploded": hist["exploded"],
+        "epochs_ran": hist["epochs_ran"],
+        "train_mae": hist["train_mae"],
+        "val_mae": hist["val_mae"],
+    }
+
+
+def print_runs(runs):
+    for row in runs:
+        print(
+            f"  lr {row['lr']:g}  start {row['epoch0_train_mae']:.0f}  "
+            f"train {row['final_train_mae']:.0f}  val {row['final_val_mae']:.0f}  "
+            f"best val {row['best_val_mae']:.0f} @ {row['best_epoch']}  "
+            f"exploded {row['exploded']}"
+        )
+
+
+def parse_grid(text):
+    return [float(part) for part in text.split(",") if part != ""]
+
+
+def require_lr(args):
+    if args.lr is None:
+        raise SystemExit("--lr is required for this stage")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,137 @@
+\documentclass[10pt]{article}
+\usepackage[margin=0.85in]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{caption}
+\captionsetup{font=small,skip=4pt}
+
+\graphicspath{{figures/}}
+\title{Predicting housing values in 2020}
+\author{70050 Machine Learning, Coursework 2}
+\date{}
+
+\begin{document}
+\maketitle
+
+\noindent I used Grok 4.7 (xAI), through Cursor (\texttt{https://cursor.com}, \texttt{https://x.ai}), to read the specification, draft and revise the code, and edit the wording of this report. The architecture, the loss, the standardisation, the given folds and the single use of the test set follow the specification. The learning rate, the dropout and the training budget were taken from the curves below.
+
+\section{Setup}
+Each example has six inputs, in the order stored with the 1990 network: median income, population, households, housing age, latitude and longitude. The target is median house value, in dollars. Training and model selection use only the 500 rows in \texttt{housing\_2020\_train.csv}. The fold column is used as given: five folds of 100. The test file is read twice in the whole project, once for Task~1A and once for Task~2D.
+
+Inputs and the price are standardised with the mean and the population standard deviation of the current training split, so a cross-validation fold uses its 400 training rows and the final model uses all 500. The same statistics are applied to the held-out rows. The 1990 checkpoint is the exception: it always uses the means and standard deviations in \texttt{mlp\_1990.json}, which match \texttt{std(ddof=0)} on the 1990 table. Networks are trained with full-batch Adam. One epoch is one gradient step. The loss is on the standardised price. Every MAE below is in dollars, after scaling the prediction back by $\sigma_y \hat y + \mu_y$, and is computed with dropout off. The random seed is 0, and it is reset before each new network. The cross-attention model is \texttt{CrossAttentionRegressor} in \texttt{housing/models.py}. With $d_k=64$ and no LoRA or layer norm it has 17{,}089 trainable parameters.
+
+\section{Task 1A}
+The MLP has two ReLU layers of width 64. On fold 0, with MSE and a budget of 2000 epochs, six learning rates were compared (Figure~\ref{fig:lr}). At $10^{-5}$ the validation MAE is still falling at epoch 2000 and finishes at \$194{,}180, from a start near \$305{,}000. At $10^{-4}$ it reaches \$158{,}456, with its best value \$153{,}802 at epoch 1517, and the training curve is still smooth. At $10^{-3}$ the training MAE falls to \$14{,}049 while the validation MAE turns up after epoch 132 and finishes at \$236{,}474. At $10^{-2}$ and $10^{-1}$ the training curve is jagged. At learning rate 1 the run diverges within two epochs, with a validation MAE around $4\times 10^8$. I kept $10^{-4}$ and the budget of 2000 epochs. The smaller rate is visibly slow, and the larger rates either overfit or do not train.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{1a1_learning_rate.png}
+\caption{Task 1A.1, fold 0, MSE. Each panel has its own vertical scale.}
+\label{fig:lr}
+\end{figure}
+
+Dropout was then applied to both hidden layers, changing nothing else (Figure~\ref{fig:drop}). On this fold the validation MAE at epoch 2000 is \$158{,}456, \$152{,}901, \$153{,}343 and \$155{,}851 for dropout 0, 0.1, 0.2 and 0.5. Dropout 0.1 pulls the training and validation curves closer together. The gap without dropout is about \$37{,}000; with dropout 0.1 it is about \$17{,}000. The effect on the final validation number is small.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{1a2_dropout.png}
+\caption{Task 1A.2, fold 0, learning rate $10^{-4}$, MSE.}
+\label{fig:drop}
+\end{figure}
+
+Five-fold cross-validation, at the same learning rate and budget, is summarised in Figure~\ref{fig:cv} and Table~\ref{tab:cv}. Under MSE the best dropout is 0.1, at \$165{,}699 $\pm$ 7{,}427. Under an L1 loss on the standardised price, dropout 0 is best, at \$158{,}235 $\pm$ 12{,}221. The $\pm$ values are the sample standard deviation across the five folds. The MAE-trained networks sit below the MSE-trained ones at every dropout I tried. The differences between nearby dropout rates are smaller than the fold-to-fold spread, so I would not claim that dropout 0.1 is clearly better than 0.2. I took the lowest mean, which is MAE loss with dropout 0, and trained that model on all 500 rows. Its test MAE is \$162{,}678.
+
+\begin{table}[ht]
+\centering
+\caption{Five-fold validation MAE (dollars) at epoch 2000.}
+\label{tab:cv}
+\begin{tabular}{lrr}
+\toprule
+Dropout & MSE & MAE loss \\
+\midrule
+0   & $168{,}768 \pm 9{,}035$  & $158{,}235 \pm 12{,}221$ \\
+0.1 & $165{,}699 \pm 7{,}427$  & $159{,}933 \pm 12{,}476$ \\
+0.2 & $166{,}292 \pm 9{,}054$  & $160{,}793 \pm 12{,}942$ \\
+0.5 & $169{,}567 \pm 13{,}490$ & $165{,}919 \pm 15{,}417$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.78\textwidth]{1a4_mse_vs_mae.png}
+\caption{Task 1A.3--A4. Error bars are the standard deviation across folds.}
+\label{fig:cv}
+\end{figure}
+
+\section{Task 1B}
+Moment matching keeps the 1990 weights and replaces only the standardisation, using the 2020 training statistics of each fold for both the inputs and the price. The five-fold MAE is \$207{,}049 $\pm$ 12{,}189, worse than the Task 1A model (\$158{,}235 $\pm$ 12{,}221). Matching the marginal scales is not enough: the map from features to price has moved.
+
+Fine-tuning uses the same learning rate, MAE loss, dropout and budget as the selected Task 1A model. One network starts from the default initialisation and one starts from the 1990 weights. From scratch the cross-validation MAE is again \$158{,}235 $\pm$ 12{,}221. From the 1990 weights it is \$183{,}501 $\pm$ 16{,}896. Figure~\ref{fig:ft} shows why, on fold 0. The transferred run begins lower, then drives the training MAE down to about \$43{,}000 while the validation MAE rises. At this step size the old weights are not a useful initialisation. They are close enough to a sharp minimum of the training loss that Adam walks into it.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{1b2_finetune.png}
+\caption{Task 1B.2, fold 0, identical training settings.}
+\label{fig:ft}
+\end{figure}
+
+\section{Task 2A}
+The attention model uses the same MLP, with the second hidden state as the query. Each of the 20{,}640 records from 1990 contributes a source token: its frozen second hidden state, plus a Fourier encoding of latitude and longitude in kilometres, plus its 1990 price scaled to $[0,1]$ by the 1990 minimum and maximum. The 1990 MLP is not trained, and it is standardised with the 1990 statistics, not the 2020 ones. With $d_k=64$ the parameter count is 17{,}089, as required.
+
+I kept the Task 1 choices: learning rate $10^{-4}$, MAE loss, 2000 epochs. A short probe at $10^{-5}$, $10^{-4}$ and $10^{-3}$ put the minimum validation error at $10^{-4}$, the same place as for the MLP. Without regularisation the model overfits (Figure~\ref{fig:base}). On fold 0 the validation MAE is best at epoch 458 (\$152{,}879) and is \$196{,}341 at epoch 2000, while the training MAE has fallen to \$68{,}176.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.72\textwidth]{a2_baseline.png}
+\caption{Task 2A.2, fold 0. Training error keeps falling after validation error has turned up.}
+\label{fig:base}
+\end{figure}
+
+Four dropout placements were compared at the same budget (Figure~\ref{fig:d2}). Hidden dropout 0.1 has the best early validation MAE (\$149{,}817 at epoch 467) but finishes at \$184{,}422. Hidden dropout 0.5 finishes lower, at \$170{,}266, because the training fit is weaker. Dropout on the entries of $W_Q,W_K,W_V$, with rate 0.1 and the usual $1/(1-p)$ rescaling, finishes at \$161{,}957 and is the flattest of the four. Dropout on the attention weights, followed by renormalising each row, behaves like the unregularised model and finishes at \$187{,}071. Dropout slows the overfit. It does not remove it inside 2000 epochs.
+
+LoRA of rank 4 on the three projections does. $B$ is initialised at zero and $W_0$ is frozen, so the low-rank path starts at zero. On fold 0 the validation MAE is still near its best at epoch 2000: \$142{,}448, with the minimum \$141{,}899 at epoch 1773 (Figure~\ref{fig:lora}). Adding the projection dropout of 0.1 on top of LoRA finishes at \$143{,}145. The two can be trained together. On this fold the dropout does not improve on LoRA alone.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.48\textwidth]{2a3_dropout_val.png}
+\includegraphics[width=0.48\textwidth]{2a4_lora_val.png}
+\caption{Fold 0, validation MAE. Left: where dropout is applied. Right: LoRA against the unregularised attention model.}
+\label{fig:d2}
+\label{fig:lora}
+\end{figure}
+
+\section{Task 2B}
+Initialising the MLP from the 1990 weights, and leaving the attention matrices at their default initialisation, makes the overfit worse. The context vector is not zero at step 0, because $W_Q,W_K,W_V$ are random, so the run does not start at the 1990 prediction. On fold 0 the best validation MAE is already \$181{,}004, at epoch 290, and the final value is \$205{,}146. The training MAE falls to \$32{,}454. LoRA does not repair this. Transferred weights plus LoRA finish at \$185{,}617, and the same run with projection dropout finishes at \$186{,}093. Under the step size that suits a network trained from scratch, the 1990 MLP weights are pulled too far.
+
+\section{Task 2C}
+The two architectural changes were added separately to the LoRA model and scored with the same five folds, the same loss and the same budget. Encoding the scaled 1990 price with 32 log-spaced frequencies, so the source token has 128 dimensions, gives \$176{,}670 $\pm$ 10{,}407. Layer-normalising the hidden state and the position code before they are added gives \$175{,}373 $\pm$ 16{,}800. The LoRA model without either change is \$163{,}665 $\pm$ 15{,}480. Both changes made the validation error worse, so neither is in the model I kept. I had expected the layer norm to help, because a hidden unit and a sine of a coordinate need not have the same scale. On these folds they do not need a learned rescaling, or the extra parameters cost more than the rescaling is worth.
+
+\section{Task 2D}
+The ablation starts from LoRA attention and removes one piece at a time (Table~\ref{tab:ab}). Every row uses learning rate $10^{-4}$, MAE loss, 2000 epochs and seed 0. Removing LoRA, which returns the full-rank projections, raises the cross-validation MAE from \$163{,}665 $\pm$ 15{,}480 to \$194{,}242 $\pm$ 11{,}586. That is the large step. Removing attention as well, which leaves the Task 1A MLP, lowers it again, to \$158{,}235 $\pm$ 12{,}221. LoRA is what makes the attention model trainable at this budget. The attention itself does not beat the MLP. The fold-0 curve had suggested a small gain for LoRA (\$142{,}448 against \$143{,}660 for the MLP). The other folds do not repeat it.
+
+\begin{table}[ht]
+\centering
+\caption{Ablation. Mean validation MAE across the five folds, at epoch 2000.}
+\label{tab:ab}
+\begin{tabular}{lccr}
+\toprule
+Model & Attention & LoRA & CV MAE (\$) \\
+\midrule
+LoRA attention & yes & rank 4 & $163{,}665 \pm 15{,}480$ \\
+Remove LoRA & yes & no & $194{,}242 \pm 11{,}586$ \\
+Remove attention & no & no & $158{,}235 \pm 12{,}221$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.72\textwidth]{2d_ablation.png}
+\caption{Task 2D. The error bars overlap for LoRA and the MLP, and not for the model with LoRA removed.}
+\label{fig:ab}
+\end{figure}
+
+The LoRA model was then trained on all 500 rows, with the standardisation recomputed on those rows, and scored once on the test set. The test MAE is \$165{,}462. The Task 1A MLP, trained the same way, has test MAE \$162{,}678. The test set agrees with the cross-validation: the two models are close, and the plain MLP is slightly ahead.
+\end{document}

@@ -1,0 +1,37 @@
+{
+  "seed": 0,
+  "lr": 0.0001,
+  "epochs": 2000,
+  "dropout": 0.0,
+  "loss": "mae",
+  "cv_mean": 158235.21508594736,
+  "cv_std": 12220.786922478175,
+  "folds": [
+    {
+      "fold": 0,
+      "final_val_mae": 143660.047759622,
+      "final_train_mae": 117887.68802085164
+    },
+    {
+      "fold": 1,
+      "final_val_mae": 164043.69936170673,
+      "final_train_mae": 116121.03422253003
+    },
+    {
+      "fold": 2,
+      "final_val_mae": 150555.2330403926,
+      "final_train_mae": 119463.45019076437
+    },
+    {
+      "fold": 3,
+      "final_val_mae": 175318.23214403138,
+      "final_train_mae": 115076.18098400813
+    },
+    {
+      "fold": 4,
+      "final_val_mae": 157598.86312398405,
+      "final_train_mae": 120353.2767108766
+    }
+  ],
+  "reason": "lowest five-fold mean validation MAE at the final epoch"
+}

@@ -1,0 +1,29 @@
+{
+  "cv_mean": 207049.18987589268,
+  "cv_std": 12188.5747380119,
+  "folds": [
+    {
+      "fold": 0,
+      "final_val_mae": 196304.74197742649
+    },
+    {
+      "fold": 1,
+      "final_val_mae": 209273.2513715529
+    },
+    {
+      "fold": 2,
+      "final_val_mae": 204657.5350684543
+    },
+    {
+      "fold": 3,
+      "final_val_mae": 198211.86461673075
+    },
+    {
+      "fold": 4,
+      "final_val_mae": 226798.55634529897
+    }
+  ],
+  "reference_cv_mean": 158235.21508594736,
+  "reference_cv_std": 12220.786922478175,
+  "reference": "Task 1A selected model"
+}

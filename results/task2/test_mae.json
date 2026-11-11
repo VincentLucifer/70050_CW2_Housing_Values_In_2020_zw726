@@ -1,0 +1,20 @@
+{
+  "tag": "final_lora",
+  "test_mae": 165462.17659661206,
+  "final_train_mae": 99681.6645682286,
+  "spec": {
+    "kind": "attn",
+    "dropout": 0.0,
+    "proj_dropout": 0.0,
+    "attn_dropout": 0.0,
+    "lora_rank": 4,
+    "layer_norm": false,
+    "extra_dim": 1,
+    "transfer": false,
+    "dk": 64
+  },
+  "lr": 0.0001,
+  "epochs": 2000,
+  "loss": "mae",
+  "seed": 0
+}
