@@ -10,13 +10,13 @@ Cross-attention 在 `housing/models.py` 的 `CrossAttentionRegressor`。`dk = 64
 
 ## 环境
 
-助教在实验室环境 `/vol/lab/ml/mlvenv` 里检查代码。在实验室电脑上激活这个环境，不要再往里面装另一份 PyTorch。
+报告中的数字都是在学校实验室虚拟机上跑出来的，使用的是课程环境 `/vol/lab/ml/mlvenv`。助教也在同一环境里检查代码。在实验室机器上激活这个环境，不要再往里面装另一份 PyTorch。
 
 ```bash
 source /vol/lab/ml/mlvenv/bin/activate
 ```
 
-这个环境是 Python 3.14.4、PyTorch 2.14.1+cu130、NumPy 2.5.3、pandas 3.0.6、matplotlib 3.11.2。这台机器上能看见的显卡是 GTX 1050 Ti。这份 PyTorch 没有对应的核，所以 `get_device()` 使用 CPU，下面的数字来自这次 CPU 运行。
+这个环境是 Python 3.14.4、PyTorch 2.14.1+cu130、NumPy 2.5.3、pandas 3.0.6、matplotlib 3.11.2。实验室虚拟机上能看见的显卡是 GTX 1050 Ti。这份 PyTorch 没有对应的核，所以 `get_device()` 使用 CPU，下面的数字来自这次 CPU 运行。
 
 `requirements.txt` 列出的是这四个包的同样版本，给没有实验室环境的机器用：
 
@@ -111,6 +111,7 @@ python scripts/check_setup.py
 python scripts/run_task1.py --stage a1
 
 # 1A.2：还是 fold 0 和 MSE，学习率用上面选定的 1e-4。只改两个隐藏层的 dropout。
+# 默认 --dropout-grid 是 0,0.1,0.2,0.5,0.9（0.9 用来看欠拟合）。
 python scripts/run_task1.py --stage a2 --lr 1e-4
 
 # 1A.3：五折。损失仍是 MSE，用同一学习率和 2000 个 epoch 调 dropout。
@@ -132,6 +133,8 @@ python scripts/run_task1.py --stage a5
 `b1` 和 `b2` 读的是 `outputs/results/task1/selection.json`，里面是已经选定的学习率、轮数、损失和 dropout。上面的 `a3`、`a4` 只写各自的交叉验证表，不更新这个文件。要按这两张表重新选出设置并写上，用 `python scripts/run_task1.py --stage after-a1 --lr 1e-4 --epochs 2000`，它会接着跑 1A.2 到 1B.2。A1 和 A2 固定训练 2000 个 epoch。
 
 ## Task 2
+
+Task 2 的评分看的是怎么探索、怎么分析和怎么呈现，不是最低 MAE。A、B 两部分只用 fold 0，不需要交叉验证。实验要有方向，不要做无目标的大网格搜索。
 
 学习率、损失和 epoch 预算与 Task 1 相同：`1e-4`、MAE、2000。下面每条 `fit` 都用这一组，表里写的是该 tag 实际训练的模型。不写 `--folds` 时只用 fold 0；`--folds all` 才是五折。结果写到 `outputs/results/task2/<tag>.json`，再跑会覆盖。
 

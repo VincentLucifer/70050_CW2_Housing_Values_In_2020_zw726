@@ -10,13 +10,13 @@ Cross-attention is `CrossAttentionRegressor` in `housing/models.py`. With `dk = 
 
 ## Setup
 
-TAs check the code in the lab environment `/vol/lab/ml/mlvenv`. On a lab machine, activate that environment. Do not install another PyTorch into it.
+All reported numbers were produced on a college lab virtual machine, using the course environment `/vol/lab/ml/mlvenv`. TAs check the code in that same environment. On a lab machine, activate it and do not install another PyTorch into it.
 
 ```bash
 source /vol/lab/ml/mlvenv/bin/activate
 ```
 
-That environment is Python 3.14.4, PyTorch 2.14.1+cu130, NumPy 2.5.3, pandas 3.0.6 and matplotlib 3.11.2. On this machine the visible GPU is a GTX 1050 Ti. This PyTorch build has no kernel for it, so `get_device()` uses the CPU, and the numbers below come from that CPU run.
+That environment is Python 3.14.4, PyTorch 2.14.1+cu130, NumPy 2.5.3, pandas 3.0.6 and matplotlib 3.11.2. On the lab VM the visible GPU is a GTX 1050 Ti. This PyTorch build has no kernel for it, so `get_device()` uses the CPU, and the numbers below come from that CPU run.
 
 `requirements.txt` lists those four packages for a machine that does not already have the lab environment:
 
@@ -111,6 +111,7 @@ python scripts/check_setup.py
 python scripts/run_task1.py --stage a1
 
 # 1A.2: still fold 0 and MSE, at the chosen learning rate 1e-4. Only the dropout on the two hidden layers changes.
+# Default --dropout-grid is 0,0.1,0.2,0.5,0.9 (0.9 shows underfitting).
 python scripts/run_task1.py --stage a2 --lr 1e-4
 
 # 1A.3: five folds. The loss stays MSE, and dropout is tuned at the same learning rate and 2000 epochs.
@@ -132,6 +133,8 @@ python scripts/run_task1.py --stage a5
 `b1` and `b2` read `outputs/results/task1/selection.json`, which holds the chosen learning rate, epoch budget, loss and dropout. The `a3` and `a4` commands above only write their own cross-validation tables. They do not update that file. To choose again from the two tables and write it, run `python scripts/run_task1.py --stage after-a1 --lr 1e-4 --epochs 2000`. That continues through 1A.2 to 1B.2. A1 and A2 always train for 2000 epochs.
 
 ## Task 2
+
+Task 2 is marked on how you explore, analyse and present, not on the lowest MAE. Parts A and B use fold 0 only (no cross-validation there). Keep the search directed; do not run an undirected grid.
 
 The learning rate, loss and epoch budget match Task 1: `1e-4`, MAE, 2000. Every `fit` command below uses that trio. The table states the model that tag actually trains. Without `--folds` the run uses fold 0. `--folds all` is the five-fold run. The file is `outputs/results/task2/<tag>.json`, and running the command again overwrites it.
 

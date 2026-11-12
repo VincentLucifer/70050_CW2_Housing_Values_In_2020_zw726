@@ -135,6 +135,39 @@
           "final_train_mae": 161302.25975604693
         }
       ]
+    },
+    {
+      "dropout": 0.9,
+      "loss": "mse",
+      "cv_mean": 265839.72791748465,
+      "cv_std": 7472.367238762589,
+      "folds": [
+        {
+          "fold": 0,
+          "final_val_mae": 267172.8615102168,
+          "final_train_mae": 266160.0782262283
+        },
+        {
+          "fold": 1,
+          "final_val_mae": 275109.46524390543,
+          "final_train_mae": 262986.57664094126
+        },
+        {
+          "fold": 2,
+          "final_val_mae": 260091.51816269007,
+          "final_train_mae": 267030.75052201276
+        },
+        {
+          "fold": 3,
+          "final_val_mae": 270150.8701011233,
+          "final_train_mae": 262650.5131982146
+        },
+        {
+          "fold": 4,
+          "final_val_mae": 256673.92456948748,
+          "final_train_mae": 266674.46039494727
+        }
+      ]
     }
   ]
 }

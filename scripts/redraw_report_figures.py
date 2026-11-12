@@ -8,7 +8,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from housing.result_files import load_json
-from housing.plots import plot_learning_rates, plot_overlay, plot_train_val_overlay
+from housing.plots import plot_learning_rates, plot_lr_low_vs_high, plot_overlay, plot_train_val_overlay
 
 root = Path(__file__).resolve().parents[1]
 task1 = root / "outputs" / "results" / "task1"
@@ -36,10 +36,9 @@ def later_ylim(curves, key, start, pad=0.12):
 
 
 def main():
-    plot_learning_rates(
-        load_json(task1 / "a1.json")["runs"],
-        fig1 / "1a1_learning_rate.png",
-    )
+    a1_runs = load_json(task1 / "a1.json")["runs"]
+    plot_learning_rates(a1_runs, fig1 / "1a1_learning_rate.png")
+    plot_lr_low_vs_high(a1_runs, fig1 / "1a1_lr_low_vs_high.png")
 
     dropout = [
         ("none", fold0("a2_baseline")),
@@ -88,6 +87,7 @@ def main():
     report.mkdir(parents=True, exist_ok=True)
     copies = [
         fig1 / "1a1_learning_rate.png",
+        fig1 / "1a1_lr_low_vs_high.png",
         fig1 / "1a2_dropout.png",
         fig1 / "1a4_mse_vs_mae.png",
         fig1 / "1b2_finetune.png",

@@ -103,39 +103,62 @@ def _lr_label(lr):
     return rf"$10^{{{exponent}}}$"
 
 
-def plot_learning_rates(runs, path):
-    """Five learning rates on shared axes, and learning rate 1 on its own.
+def _run_by_lr(runs, lr):
+    """Return the saved run whose learning rate equals ``lr``."""
+    for run in runs:
+        if run["lr"] == lr:
+            return run
+    raise KeyError(f"no run with learning rate {lr}")
 
-    A rate that diverges to hundreds of millions cannot share an axis with the others.
-    The remaining rates can, so a slow decline and an unstable spike are drawn to the same scale.
+
+def plot_lr_low_vs_high(runs, path):
+    """One panel for the lowest rate, one for the highest, each on its own scale.
+
+    The low rate shows a slow decline over 2000 epochs. The high rate shows the
+    blow-up that a shared axis would crush into a flat line next to the others.
     """
-    stable = [run for run in runs if run["lr"] < 1]
-    diverged = [run for run in runs if run["lr"] >= 1]
-    fig = plt.figure(figsize=(10.6, 3.8))
-    grid = fig.add_gridspec(1, 3, width_ratios=[1.3, 1.3, 0.85])
-    ax_val = fig.add_subplot(grid[0, 0])
-    ax_train = fig.add_subplot(grid[0, 1])
-    ax_big = fig.add_subplot(grid[0, 2])
-    for run in stable:
-        label = _lr_label(run["lr"])
-        ax_val.plot(_series(run["val_mae"]), label=label)
-        ax_train.plot(_series(run["train_mae"]), label=label)
-    ax_val.set_title("validation")
-    ax_train.set_title("training")
-    ax_val.set_ylabel("MAE (dollars)")
-    ax_val.legend(frameon=False, fontsize=8)
-    for ax in (ax_val, ax_train):
+    low = min(runs, key=lambda run: run["lr"])
+    high = max(runs, key=lambda run: run["lr"])
+    fig, axes = plt.subplots(1, 2, figsize=(9.2, 3.6))
+    for ax, run, note in (
+        (axes[0], low, "too low"),
+        (axes[1], high, "too high"),
+    ):
+        ax.plot(_series(run["train_mae"]), color="C0", label="train")
+        ax.plot(_series(run["val_mae"]), color="C1", label="validation")
+        ax.set_title(f"{_lr_label(run['lr'])} ({note})")
         ax.set_xlabel("epoch")
+        ax.set_ylabel("MAE (dollars)")
+        ax.legend(frameon=False)
         _dollars(ax)
-    if diverged:
-        run = diverged[0]
-        ax_big.plot(_series(run["train_mae"]), label="train")
-        ax_big.plot(_series(run["val_mae"]), label="validation")
-        ax_big.legend(frameon=False, fontsize=8)
-    ax_big.set_title("learning rate 1")
-    ax_big.set_xlabel("epoch")
-    ax_big.set_ylabel("MAE (dollars)")
-    _dollars(ax_big)
+    fig.suptitle("Task 1A.1, fold 0, MSE: lowest vs highest learning rate")
+    fig.tight_layout()
+    savefig(fig, path)
+
+
+def plot_learning_rates(runs, path):
+    """Three separate panels: too low, the chosen rate, and too high.
+
+    Each panel has its own vertical scale, so the slow decline at $10^{-5}$ and
+    the divergence at learning rate 1 are both readable. The middle rates are
+    kept in a1.json and in the six-panel grid figure.
+    """
+    low = _run_by_lr(runs, 1e-5)
+    mid = _run_by_lr(runs, 1e-4)
+    high = _run_by_lr(runs, 1.0)
+    fig, axes = plt.subplots(1, 3, figsize=(11.0, 3.5))
+    for ax, run, title in (
+        (axes[0], low, r"$10^{-5}$ (too low)"),
+        (axes[1], mid, r"$10^{-4}$ (chosen)"),
+        (axes[2], high, r"$1$ (too high)"),
+    ):
+        ax.plot(_series(run["train_mae"]), color="C0", label="train")
+        ax.plot(_series(run["val_mae"]), color="C1", label="validation")
+        ax.set_title(title)
+        ax.set_xlabel("epoch")
+        ax.set_ylabel("MAE (dollars)")
+        ax.legend(frameon=False, fontsize=8)
+        _dollars(ax)
     fig.suptitle("Task 1A.1, fold 0, MSE, 2000 epochs")
     fig.tight_layout()
     savefig(fig, path)

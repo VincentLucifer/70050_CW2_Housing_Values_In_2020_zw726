@@ -27,6 +27,7 @@ Dropout on fold 0, MSE, learning rate 1e-4:
 | 0.1 | 135882 | 152908 |
 | 0.2 | 143911 | 153355 |
 | 0.5 | 162108 | 155849 |
+| 0.9 | 266160 | 267173 |
 
 Five-fold CV:
 
@@ -36,6 +37,7 @@ Five-fold CV:
 | 0.1 | 165706 ± 7425 | 159921 ± 12472 |
 | 0.2 | 166292 ± 9050 | 160800 ± 12939 |
 | 0.5 | 169569 ± 13491 | 165926 ± 15424 |
+| 0.9 | 265840 ± 7472 | 258406 ± 7912 |
 
 Selected for the rest of Task 1: MAE loss, dropout 0. Test MAE after training on all 500 rows: 162687.
 

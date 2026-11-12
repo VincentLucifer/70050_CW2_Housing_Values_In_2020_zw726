@@ -10,7 +10,7 @@
 
 \graphicspath{{figures/}}
 \title{Predicting housing values in 2020}
-\author{70050 Machine Learning, Coursework 2}
+\author{Zifeng Wen \quad 06080409\\[0.35em]70050 Machine Learning, Coursework 2}
 \date{}
 
 \begin{document}
@@ -19,7 +19,7 @@
 \section{Setup}
 Each example has six inputs, in the order stored with the 1990 network: median income, population, households, housing age, latitude and longitude. The target is median house value, in dollars. Training and model selection use only the 500 rows in \texttt{housing\_2020\_train.csv}. The fold column is used as given: five folds of 100. The test file is read twice in the whole project, once for Task~1A and once for Task~2D.
 
-Inputs and the price are standardised with the mean and the population standard deviation of the current training split, so a cross-validation fold uses its 400 training rows and the final model uses all 500. The same statistics are applied to the held-out rows. The 1990 checkpoint is the exception: it always uses the means and standard deviations in \texttt{mlp\_1990.json}, which match \texttt{std(ddof=0)} on the 1990 table. Networks are trained with full-batch Adam. One epoch is one gradient step. The loss is on the standardised price. Every MAE below is in dollars, after scaling the prediction back by $\sigma_y \hat y + \mu_y$, and is computed with dropout off. The random seed is 0, and it is reset before each new network. The laboratory build of PyTorch has no kernel for the GTX 1050 Ti in this machine, so every number below was computed on the CPU. The cross-attention model is \texttt{CrossAttentionRegressor} in \texttt{housing/models.py}. With $d_k=64$ and no LoRA or layer norm it has 17{,}089 trainable parameters.
+Inputs and the price are standardised with the mean and the population standard deviation of the current training split, so a cross-validation fold uses its 400 training rows and the final model uses all 500. The same statistics are applied to the held-out rows. The 1990 checkpoint is the exception: it always uses the means and standard deviations in \texttt{mlp\_1990.json}, which match \texttt{std(ddof=0)} on the 1990 table. Networks are trained with full-batch Adam. One epoch is one gradient step. The loss is on the standardised price. Every MAE below is in dollars, after scaling the prediction back by $\sigma_y \hat y + \mu_y$, and is computed with dropout off. The random seed is 0, and it is reset before each new network. Every number below was obtained on a college lab virtual machine in the course environment \texttt{/vol/lab/ml/mlvenv} (Python 3.14.4, PyTorch 2.14.1+cu130, NumPy 2.5.3, pandas 3.0.6, matplotlib 3.11.2). That PyTorch build has no kernel for the GTX 1050 Ti on the machine, so training ran on the CPU. The cross-attention model is \texttt{CrossAttentionRegressor} in \texttt{housing/models.py}. With $d_k=64$ and no LoRA or layer norm it has 17{,}089 trainable parameters.
 
 \section{Task 1A}
 The MLP has two ReLU layers of width 64. On fold 0, with MSE and a budget of 2000 epochs, six learning rates were compared (Figure~\ref{fig:lr}). At $10^{-5}$ the validation MAE is still falling at epoch 2000 and finishes at \$194{,}180, from a start of \$310{,}939. At $10^{-4}$ it reaches \$158{,}733, with its best value \$153{,}910 at epoch 1519, and the training curve is still smooth. At $10^{-3}$ the training MAE falls to \$12{,}849 while the validation MAE turns up after epoch 132 and finishes at \$237{,}791. At $10^{-2}$ and $10^{-1}$ the training curve is jagged. At learning rate 1 the run diverges within two epochs, with a validation MAE of about $3.95\times 10^8$. I kept $10^{-4}$ and the budget of 2000 epochs. The smaller rate is visibly slow, and the larger rates either overfit or do not train.
@@ -27,11 +27,11 @@ The MLP has two ReLU layers of width 64. On fold 0, with MSE and a budget of 200
 \begin{figure}[ht]
 \centering
 \includegraphics[width=\textwidth]{1a1_learning_rate.png}
-\caption{Task 1A.1, fold 0, MSE. Learning rates from $10^{-5}$ to $10^{-1}$ share one vertical axis, separately for training and validation. Learning rate 1 is drawn alone.}
+\caption{Task 1A.1, fold 0, MSE. Each panel uses its own vertical scale: $10^{-5}$ is still falling at epoch 2000, $10^{-4}$ is the rate I kept, and learning rate 1 diverges within two epochs.}
 \label{fig:lr}
 \end{figure}
 
-Dropout was then applied to both hidden layers, changing nothing else (Figure~\ref{fig:drop}). On this fold the validation MAE at epoch 2000 is \$158{,}733, \$152{,}908, \$153{,}355 and \$155{,}849 for dropout 0, 0.1, 0.2 and 0.5. Dropout 0.1 pulls the training and validation curves closer together. The gap without dropout is about \$37{,}000; with dropout 0.1 it is about \$17{,}000. The effect on the final validation number is small.
+Dropout was then applied to both hidden layers, changing nothing else (Figure~\ref{fig:drop}). On this fold the validation MAE at epoch 2000 is \$158{,}733, \$152{,}908, \$153{,}355, \$155{,}849 and \$267{,}173 for dropout 0, 0.1, 0.2, 0.5 and 0.9. Dropout 0.1 pulls the training and validation curves closer together. The gap without dropout is about \$37{,}000; with dropout 0.1 it is about \$17{,}000. The effect on the final validation number is small. At 0.9 both curves are still near \$267{,}000 after 2000 epochs: the network underfits rather than overfits.
 
 \begin{figure}[ht]
 \centering
@@ -40,7 +40,7 @@ Dropout was then applied to both hidden layers, changing nothing else (Figure~\r
 \label{fig:drop}
 \end{figure}
 
-Five-fold cross-validation, at the same learning rate and budget, is summarised in Figure~\ref{fig:cv} and Table~\ref{tab:cv}. Under MSE the best dropout is 0.1, at \$165{,}706 $\pm$ 7{,}425. Under an L1 loss on the standardised price, dropout 0 is best, at \$158{,}227 $\pm$ 12{,}138. The $\pm$ values are the sample standard deviation across the five folds. The MAE-trained networks sit below the MSE-trained ones at every dropout I tried. The differences between nearby dropout rates are smaller than the fold-to-fold spread, so I would not claim that dropout 0.1 is clearly better than 0.2. I took the lowest mean, which is MAE loss with dropout 0, and trained that model on all 500 rows. Its test MAE is \$162{,}687.
+Five-fold cross-validation, at the same learning rate and budget, is summarised in Figure~\ref{fig:cv} and Table~\ref{tab:cv}. Under MSE the best dropout is 0.1, at \$165{,}706 $\pm$ 7{,}425. Under an L1 loss on the standardised price, dropout 0 is best, at \$158{,}227 $\pm$ 12{,}138. The $\pm$ values are the sample standard deviation across the five folds. The MAE-trained networks sit below the MSE-trained ones at every dropout I tried. Dropout 0.9 is far worse under both losses (about \$266{,}000 and \$258{,}000), which matches the underfit on fold 0. The differences between nearby dropout rates are smaller than the fold-to-fold spread, so I would not claim that dropout 0.1 is clearly better than 0.2. I took the lowest mean, which is MAE loss with dropout 0, and trained that model on all 500 rows. Its test MAE is \$162{,}687.
 
 \begin{table}[ht]
 \centering
@@ -54,6 +54,7 @@ Dropout & MSE & MAE loss \\
 0.1 & $165{,}706 \pm 7{,}425$  & $159{,}921 \pm 12{,}472$ \\
 0.2 & $166{,}292 \pm 9{,}050$  & $160{,}800 \pm 12{,}939$ \\
 0.5 & $169{,}569 \pm 13{,}491$ & $165{,}926 \pm 15{,}424$ \\
+0.9 & $265{,}840 \pm 7{,}472$  & $258{,}406 \pm 7{,}912$ \\
 \bottomrule
 \end{tabular}
 \end{table}
