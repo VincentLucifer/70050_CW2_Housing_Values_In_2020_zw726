@@ -277,9 +277,9 @@ Every row uses the same supplied five folds: each round trains on four folds and
 \label{tab:ablation}
 \begin{tabular}{lcccr}
 \toprule
-Configuration & \shortstack{Cross-\\attention} & \shortstack{Transferred\\initialisation} & LoRA & \shortstack{CV MAE (\$)\\mean $\pm$ s.d.} \\
+Configuration & \shortstack{Cross-\\attention} & LoRA & \shortstack{Transferred\\initialisation} & \shortstack{CV MAE (\$)\\mean $\pm$ s.d.} \\
 \midrule
-Best attention combination & \yes & --- & \yes & \cv{163{,}503}{15{,}508} \\
+Best attention combination & \yes & \yes & --- & \cv{163{,}503}{15{,}508} \\
 Remove LoRA & \yes & --- & --- & \cv{194{,}613}{10{,}668} \\
 Task 1A MLP & --- & --- & --- & $\mathbf{158{,}227}\,\pm\,12{,}138$ \\
 \bottomrule
