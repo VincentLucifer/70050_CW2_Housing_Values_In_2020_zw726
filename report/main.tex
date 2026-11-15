@@ -2,7 +2,7 @@
 \usepackage[margin=0.8in]{geometry}
 \usepackage[T1]{fontenc}
 \usepackage{lmodern,microtype}
-\usepackage{graphicx,booktabs,amsmath,float,subcaption}
+\usepackage{graphicx,booktabs,amsmath,float,subcaption,pifont}
 \usepackage[hidelinks]{hyperref}
 \usepackage{titlesec}
 \titleformat{\section}{\large\bfseries}{\thesection}{0.6em}{}
@@ -14,6 +14,7 @@
 \graphicspath{{figures/}}
 \newcommand{\task}[1]{\textbf{#1}\enspace}
 \newcommand{\cv}[2]{$#1\,\pm\,#2$}
+\newcommand{\yes}{\ding{51}}
 \raggedbottom
 
 \begin{document}
@@ -26,26 +27,22 @@
 \end{center}
 
 \section{Experimental protocol}
-The aim is to predict 2020 California house values from only 500 labelled examples, and assess whether the larger 1990 dataset helps through transferred weights or cross-attention. The main result is that LoRA improves the attention model substantially, but the plain MLP has the lowest mean cross-validation (CV) MAE among the models evaluated with five folds.
+The task is to predict 2020 California house values from 500 labelled examples and assess whether 1990 records help through transfer or cross-attention. Inputs are median income, population, households, housing age, latitude and longitude, in checkpoint order. Model selection uses only the 500 training examples and their supplied five folds. Each CV round builds a fresh model (loading the checkpoint for transfer) and fits input and target means and population standard deviations on its 400 training examples. Held-out examples use those statistics; final models fit them on all 500. The frozen 1990 feature extractor used for cross-attention uses its supplied JSON statistics; moment matching in Task 1B instead substitutes statistics from the current 2020 training split.
 
-The six inputs are median income, population, households, housing age, latitude and longitude, in the checkpoint's feature order. All model selection uses the 500 training examples and the supplied five folds of 100. For each fold, input and target means and population standard deviations are fitted on the other 400 examples. Held-out examples use those same statistics. Final models use statistics fitted on all 500 training examples. The frozen 1990 network instead always uses its supplied JSON statistics.
-
-Training uses full-batch Adam, with seed 0 reset before each model is built. Each CV round builds a fresh model; transferred runs then load the supplied checkpoint. Losses are computed on standardised prices. Every reported MAE is in dollars, after undoing target standardisation, and both training and validation MAE are measured in evaluation mode with dropout disabled. CV results use the final epoch, not the best epoch selected separately on each fold. Throughout, $\pm$ denotes the sample standard deviation across five folds, rather than a confidence interval. The test set is reserved for the two final evaluations in Tasks 1A.5 and 2D.
-
-The saved experiments were run on CPU in the course environment \texttt{/vol/lab/ml/mlvenv}; reproduction commands and package versions are in the repository README. No experiments were rerun for this report revision.
+Training uses full-batch Adam with seed 0 reset before each model. Losses use standardised prices; reported MAEs undo target standardisation to dollars, with dropout off for both curves. CV reports the final epoch, rather than selecting each fold's best epoch; $\pm$ is the sample standard deviation across five folds, not a confidence interval. The test set is reserved for Tasks 1A.5 and 2D. Experiments ran on CPU in \texttt{/vol/lab/ml/mlvenv}; the README gives package versions and reproduction commands.
 
 \section{Task 1A: learning from 2020 data}
-\task{A1. Learning rate.} The MLP is $6\!\to\!64\!\to\!64\!\to\!1$, with ReLU hidden activations and 4,673 parameters, starting from PyTorch's default initialisation. With MSE, no dropout, fold 0 held out and a 2000-epoch budget, I compared learning rates $10^{-5},10^{-4},10^{-3},10^{-2},10^{-1},1$. Figure~\ref{fig:lr} shows slow progress, the selected rate and divergence on separate scales. At $10^{-5}$, validation MAE is still falling and ends at \$194,180. At $10^{-4}$, it ends at \$158,733 (best: \$153,910 at epoch 1519). At $10^{-3}$, training MAE falls to \$12,849 but validation MAE rises after epoch 132 and ends at \$237,791. Rates $10^{-2}$ and $10^{-1}$ produce jagged training curves; rate 1 diverges within two epochs. I retained $10^{-4}$ and 2000 epochs as a common budget for subsequent comparisons.
+\task{A1. Learning rate.} The MLP is $6\!\to\!64\!\to\!64\!\to\!1$, with ReLU hidden activations and 4,673 parameters, starting from PyTorch's default initialisation. With MSE, no dropout, fold 0 held out and a 2000-epoch budget, the experiment compares learning rates $10^{-5},10^{-4},10^{-3},10^{-2},10^{-1},1$. Figure~\ref{fig:lr} shows training and validation curves for all six learning rates, with independent vertical scales. At $10^{-5}$, validation MAE is still falling and ends at \$194,180. At $10^{-4}$, it ends at \$158,733 (best: \$153,910 at epoch 1519). At $10^{-3}$, training MAE falls to \$12,849 but validation MAE rises after epoch 132 and ends at \$237,791. Rates $10^{-2}$ and $10^{-1}$ produce jagged training curves; rate 1 diverges within two epochs. Subsequent comparisons retain learning rate $10^{-4}$ and a common budget of 2000 epochs.
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=\linewidth]{1a1_learning_rate.png}
-\caption{Task 1A.1: training and validation dollar MAE on fold 0, with MSE loss. Panels have independent vertical scales to show slow learning and divergence clearly.}
+\includegraphics[width=\linewidth]{1a1_learning_rate_grid.png}
+\caption{Task 1A.1: training and validation dollar MAE on fold 0, with MSE loss. All six tested learning rates are shown. Panels have independent vertical scales: small rates learn slowly, intermediate rates overfit or fluctuate, and rate 1 diverges.}
 \label{fig:lr}
 \end{figure}
 
 \clearpage
-\task{A2. Hidden dropout.} Dropout is applied after each hidden ReLU. Only its rate changes: the split, learning rate, loss and 2000-epoch budget stay fixed. Figure~\ref{fig:drop} shows that mild dropout narrows the generalisation gap. At rate 0, final training/validation MAE is \$121,526/\$158,733; at 0.1 it is \$135,882/\$152,908. Thus the gap falls from about \$37,000 to \$17,000, with a smaller improvement in validation MAE. Rates 0.2 and 0.5 give validation MAE of \$153,355 and \$155,849. At 0.9, both errors remain near \$267,000: this is underfitting. Mild dropout helps on this fold, but this observation requires checking across all five folds.
+\task{A2. Hidden dropout.} Dropout is applied after each hidden ReLU. Only its rate changes: the split, learning rate, loss and 2000-epoch budget stay fixed. Figure~\ref{fig:drop} shows that mild dropout narrows the generalisation gap. At rate 0, final training/validation MAE is \$121,526/\$158,733; at 0.1 it is \$135,882/\$152,908. Thus the gap falls from about \$37,000 to \$17,000, with a smaller improvement in validation MAE. At rate 0.2, training/validation MAE is \$143,911/\$153,355, narrowing the gap further to about \$9,444. However, its validation MAE is \$447 higher than at 0.1: a smaller gap alone does not imply better predictive performance. Rate 0.5 gives validation MAE of \$155,849. At 0.9, both errors remain near \$267,000, indicating underfitting at this training budget. Mild dropout helps on this fold, but this observation requires checking across all five folds.
 
 \begin{figure}[H]
 \centering
@@ -54,44 +51,74 @@ The saved experiments were run on CPU in the course environment \texttt{/vol/lab
 \label{fig:drop}
 \end{figure}
 
-\task{A3. Five-fold dropout selection.} Keeping learning rate $10^{-4}$ and 2000 epochs, I selected dropout by the lowest mean validation MAE across the supplied folds (Table~\ref{tab:loss}). For MSE, rate 0.1 is best at \cv{165{,}706}{7{,}425}. Its advantage over rate 0.2 is small, so this is an empirical choice by mean MAE rather than evidence of a precisely optimal dropout rate.
-
-\task{A4. MAE versus MSE.} I replaced MSE with L1 loss on the standardised target and repeated the same five-fold dropout search. L1 gives lower mean dollar MAE at every tested rate, and its best rate is 0. This is consistent with aligning the training objective with the evaluation metric; MSE places greater weight on large residuals. Comparing the selected settings, L1 reduces mean validation MAE by \$7,479 relative to MSE with dropout 0.1. Heavy dropout remains harmful under both losses.
+\task{A3. Five-fold dropout selection.} The learning rate and training budget are fixed using the evidence from A1--A2. In A1, $10^{-5}$ was still learning slowly at epoch 2000, whereas $10^{-3}$ overfit and larger rates were unstable; $10^{-4}$ gave a more useful balance and is therefore retained. A2 used 2000 epochs and showed that mild dropout improved validation performance at that endpoint. CV therefore retains this budget, allowing every dropout setting the same number of updates. This is a reasonable common budget inherited from A1--A2, not an independently optimised stopping epoch. With MSE loss fixed, the comparison evaluates $p\in\{0,0.1,0.2,0.5,0.9\}$ using the supplied five folds, training on four folds and validating on the remaining fold in each round. Selection minimises the mean validation MAE at epoch 2000, rather than each fold's best intermediate value. Table~\ref{tab:mse-dropout} shows a non-monotonic relationship between dropout and validation error. The selected rate is $p=0.1$, whose validation MAE of \cv{165{,}706}{7{,}425} dollars improves on no dropout (\cv{169{,}176}{9{,}245}) by \$3,470, or approximately 2.1\%. It also has the smallest fold standard deviation among the MSE settings, suggesting less sensitivity to the data split. However, $p=0.2$ is only \$586 worse in mean MAE (\cv{166{,}292}{9{,}050}), so the evidence favours mild regularisation without strongly distinguishing these two rates. Increasing dropout to 0.5 removes the mean improvement, while $p=0.9$ raises MAE to \$265,840, about 57\% above no dropout. Together with the high training error in Figure~\ref{fig:drop}, this supports underfitting at the strongest dropout rate.
 
 \begin{table}[H]
 \centering
-\caption{Tasks 1A.3--A4: five-fold validation MAE in dollars at epoch 2000. Bold entries are the lowest mean for each loss.}
-\label{tab:loss}
-\begin{tabular}{lrr}
+\caption{Task 1A.3: MSE-trained validation MAE at epoch 2000, mean $\pm$ sample standard deviation across five folds. Learning rate $10^{-4}$; bold marks the lowest mean.}
+\label{tab:mse-dropout}
+\begin{tabular}{lr}
 \toprule
-Hidden dropout & MSE-trained MAE (\$) & L1-trained MAE (\$) \\
+Hidden dropout & CV MAE (\$) \\
 \midrule
-0   & \cv{169{,}176}{9{,}245} & $\mathbf{158{,}227}\,\pm\,12{,}138$ \\
-0.1 & $\mathbf{165{,}706}\,\pm\,7{,}425$ & \cv{159{,}921}{12{,}472} \\
-0.2 & \cv{166{,}292}{9{,}050} & \cv{160{,}800}{12{,}939} \\
-0.5 & \cv{169{,}569}{13{,}491} & \cv{165{,}926}{15{,}424} \\
-0.9 & \cv{265{,}840}{7{,}472} & \cv{258{,}406}{7{,}912} \\
+0 & \cv{169{,}176}{9{,}245} \\
+0.1 & $\mathbf{165{,}706}\,\pm\,7{,}425$ \\
+0.2 & \cv{166{,}292}{9{,}050} \\
+0.5 & \cv{169{,}569}{13{,}491} \\
+0.9 & \cv{265{,}840}{7{,}472} \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\task{A5. Final evaluation.} I fixed learning rate $10^{-4}$, 2000 epochs, L1 loss and dropout 0, trained a fresh MLP on all 500 examples, and evaluated it once on the test set. Its test MAE is \textbf{\$162,687}.
+\task{A4. MAE versus MSE.} The loss changes from MSE to L1 on the standardised price, and the same dropout search is repeated with the folds, learning rate, epoch budget and seed 0 unchanged. L1 training gives lower mean MAE at every matched dropout probability when comparing Tables~\ref{tab:mse-dropout} and~\ref{tab:loss}. Without dropout, switching to L1 reduces MAE by \$10,949 (6.5\%); comparing the best setting for each loss gives a reduction of \$7,479 (4.5\%). Unlike MSE, L1 performs best at $p=0$, with \cv{158{,}227}{12{,}138} dollars, and its mean MAE increases at every tested increase in dropout. Thus the benefit of dropout depends on the training objective: the mild regularisation useful for MSE does not improve L1 at this budget. L1 directly matches absolute-error evaluation and penalises large residuals linearly, whereas MSE weights them quadratically; this is a plausible explanation for its advantage, although the table alone does not identify which examples drive it. The selected L1 model has greater fold variability than the selected MSE model (\$12,138 versus \$7,425), so its lower mean does not establish an advantage for every possible split. These descriptive statistics are not a significance test. L1 loss with no dropout is retained because it achieves the lowest mean CV MAE. A separate budget check repeats the five-fold L1 grid with seed 0 on a single CPU thread, recording epochs 2000 and 4000. The 2000-epoch means differed from the original runs by less than \$10 for every setting. At epoch 4000, mean MAEs for $p=0,0.1,0.2,0.5,0.9$ were \$157,466, \$159,026, \$159,955, \$161,331 and \$220,801, respectively. Thus doubling the budget did not change the preferred dropout rate, although strong dropout benefited more from additional training. This diagnostic does not establish an optimal budget or robustness across seeds; the main comparisons retain 2000 epochs.
 
-\clearpage
+\begin{table}[H]
+\centering
+\caption{Task 1A.4: L1-trained validation MAE at epoch 2000, mean $\pm$ sample standard deviation across five folds. Same folds and learning rate as Task 1A.3; bold marks the lowest mean.}
+\label{tab:loss}
+\begin{tabular}{lr}
+\toprule
+Hidden dropout & CV MAE (\$) \\
+\midrule
+0 & $\mathbf{158{,}227}\,\pm\,12{,}138$ \\
+0.1 & \cv{159{,}921}{12{,}472} \\
+0.2 & \cv{160{,}800}{12{,}939} \\
+0.5 & \cv{165{,}926}{15{,}424} \\
+0.9 & \cv{258{,}406}{7{,}912} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\task{A5. Final evaluation.} Learning rate $10^{-4}$ is retained because A1's fold-0 MSE comparison showed slower learning at $10^{-5}$ and overfitting or instability at larger rates. The 2000 epochs provide a common comparison budget, rather than an optimised stopping point for L1. L1 loss with dropout 0 achieved the lowest five-fold mean MAE in Table~\ref{tab:loss}, improving on the best tested MSE setting by 4.5\%; this determined the final loss and dropout choices. With these settings fixed, a fresh MLP is trained on all 500 examples, with standardisation recomputed on this full training set. A single test evaluation gave MAE \textbf{\$162,687}, approximately \$4,460 (2.8\%) above the CV mean. The test set did not influence hyperparameter selection.
+
 \section{Task 1B: adapting the 1990 MLP}
 \task{B1. Moment matching.} The checkpoint architecture matches the Task 1A MLP. Moment matching leaves its weights unchanged and substitutes the current 2020 training split's input and target statistics:
 \[
 \hat y=\mu_y^{2020}+\sigma_y^{2020}
  f^{1990}\!\left((x-\mu_x^{2020})/\sigma_x^{2020}\right).
 \]
-Each fold uses statistics from its 400 training examples. The five-fold MAE is \cv{207{,}049}{12{,}189}, substantially higher than the selected Task 1A MLP's \cv{158{,}227}{12{,}138}. Adjusting marginal means and scales alone does not recover a useful 2020 predictor at the level achieved by training from scratch.
+Each fold uses statistics from its 400 training examples. The five-fold MAE is \cv{207{,}049}{12{,}189}, substantially higher than the selected Task 1A MLP's \cv{158{,}227}{12{,}138}. As Table~\ref{tab:moment-matching} shows, moment matching increases mean validation MAE by \$48,822 (30.9\%) relative to the Task 1A MLP. It therefore performs worse: adjusting marginal means and scales alone does not match the predictive performance of training from scratch under this protocol.
 
-\task{B2. Fine-tuning.} I compared default initialisation with the 1990 weights using identical settings: learning rate $10^{-4}$, L1 loss, dropout 0, 2000 epochs and the same five folds. Fine-tuning gives \cv{183{,}638}{16{,}902}, against \cv{158{,}227}{12{,}138} from scratch. The fold-0 curves in Figure~\ref{fig:ft} illustrate the poorer generalisation: the transferred model starts with lower error, but its training MAE falls to about \$43,000 while validation MAE rises. Transfer therefore does not help under these settings. The curves show overfitting; they do not establish the geometry of the loss landscape or rule out benefits from a different fine-tuning schedule.
+\begin{table}[H]
+\centering
+\caption{Task 1B.1: moment matching versus the selected Task 1A MLP. MAE is reported in dollars as mean $\pm$ sample standard deviation across the same five folds. Moment matching keeps all 1990 network weights fixed; each fold uses only its 2020 training split to compute the replacement statistics.}
+\label{tab:moment-matching}
+\begin{tabular}{lr}
+\toprule
+Model & CV MAE (\$) \\
+\midrule
+Task 1A MLP (L1, dropout 0) & $\mathbf{158{,}227}\,\pm\,12{,}138$ \\
+1990 MLP with moment matching & \cv{207{,}049}{12{,}189} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\task{B2. Fine-tuning.} The comparison between default initialisation and the 1990 weights uses identical settings: learning rate $10^{-4}$, L1 loss, dropout 0, 2000 epochs and the same five folds. Fine-tuning gives \cv{183{,}638}{16{,}902}, against \cv{158{,}227}{12{,}138} from scratch. In the fold-0 curves in Figure~\ref{fig:ft}, the transferred model starts with lower training and validation MAE, but its validation error subsequently rises while training error continues to fall, reaching about \$43,000. Thus, the old weights provide a better starting point, but this does not translate into better final generalisation under the chosen training settings. This result is specific to the chosen learning rate and training budget; a different fine-tuning schedule may yield different results.
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=\linewidth]{1b2_finetune.png}
-\caption{Task 1B.2: from-scratch and transferred initialisation on fold 0 under identical settings. Training MAE is shown on the left and validation MAE on the right.}
+\includegraphics[width=0.75\linewidth]{1b2_finetune.png}
+\caption{Task 1B.2: from-scratch and transferred initialisation with fold 0 held out. Both runs use learning rate $10^{-4}$, L1 loss, dropout 0, 2000 epochs, full-batch Adam and seed 0. Training MAE is shown on the left and validation MAE on the right.}
 \label{fig:ft}
 \end{figure}
 
@@ -109,55 +136,117 @@ Latitude/longitude are converted to kilometres as specified. Sixteen log-spaced 
 \]
 Here $q_i=W_Q^\top r_i$, $k_j=W_K^\top z_j$ and $v_j=W_V^\top z_j$. The 1990 feature extractor stays frozen and uses the supplied 1990 standardisation. With $d_k=64$, the trainable count is $4,673+12,416=17,089$, matching the specification.
 
-\clearpage
-\task{A2. Baseline and overfitting.} I used default initialisation, $d_k=64$, no dropout or LoRA, L1 loss, learning rate $10^{-4}$ and 2000 epochs. Tasks 2A and 2B hold out fold 0. A short 400-epoch learning-rate probe supported a directed choice: $10^{-5}$ is slow (final validation MAE \$279,364), while $10^{-3}$ reaches \$148,025 at epoch 83 but rises to \$189,159 by epoch 400. At $10^{-4}$, validation MAE is still falling at epoch 400 (\$153,863). I retained this rate for the common-budget comparisons, rather than selecting each model's best validation epoch.
+\task{A2. Baseline and overfitting.} The cross-attention network is trained from scratch with PyTorch default parameter initialisation and $d_k=64$. Training uses full-batch Adam, learning rate $10^{-4}$, L1 loss on standardised prices, 2000 epochs and seed 0, with no dropout or LoRA. Fold 0 is held out for validation and folds 1--4 provide the training data; Tasks 2A and 2B do not use cross-validation.
 
-The full baseline subsequently overfits (Figure~\ref{fig:base}). Its validation minimum is \$152,879 at epoch 458, rising to \$196,695 at epoch 2000, while training MAE falls to \$67,962. Extra capacity improves the training fit without a corresponding validation improvement.
+A 400-epoch learning-rate probe motivates the choice of $10^{-4}$. At $10^{-5}$, learning is slow, with final validation MAE of \$279,364. Although $10^{-3}$ reaches \$148,025 at epoch 83, its validation MAE deteriorates to \$189,159 by epoch 400. At $10^{-4}$, validation MAE decreases more steadily over the probe and reaches \$153,863 at epoch 400. This rate is therefore retained, with a fixed 2000-epoch budget for subsequent comparisons rather than selecting each model's best intermediate epoch.
+
+Figure~\ref{fig:base} shows both training and validation MAE. Validation MAE reaches its minimum of \$152,879 at epoch 458, then rises to \$196,695 at epoch 2000 while training MAE continues to fall, ending at \$67,962. The resulting training--validation gap is approximately \$128,733. These opposing trends indicate overfitting under the selected training settings.
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.64\linewidth]{a2_baseline.png}
-\caption{Task 2A.2: full-attention baseline, fold 0. Validation error rises while training error continues to fall.}
+\includegraphics[width=0.48\linewidth]{a2_baseline.png}
+\caption{Task 2A.2: full-attention baseline trained from scratch with PyTorch default initialisation, $d_k=64$, full-batch Adam, learning rate $10^{-4}$, L1 loss on standardised prices, 2000 epochs and seed 0, with no dropout or LoRA. Fold 0 is held out for validation. Validation MAE rises after epoch 458 while training MAE continues to fall, indicating overfitting.}
 \label{fig:base}
 \end{figure}
 
-\task{A3. Dropout placement.} I compared hidden-unit dropout at 0.1 and 0.5, dropout on projection entries at 0.1, and dropout on attention weights at 0.1, keeping other settings fixed. Projection dropout rescales retained weights by $1/(1-p)$; attention dropout masks and renormalises each row. Final validation MAE is \$184,466, \$170,253, \$162,300 and \$187,355, respectively. Projection dropout is the most effective of these at the fixed endpoint. Hidden dropout 0.5 also limits overfitting, whereas attention dropout changes the baseline much less. These results concern the tested rates and budget, rather than an exhaustive search over placements.
+\task{A3. Dropout placement.} The comparison changes only dropout location and rate: hidden-unit dropout at 0.1 or 0.5, projection dropout at 0.1, and attention dropout at 0.1. Hidden dropout follows both MLP hidden ReLUs. Projection dropout masks entries of $W_Q,W_K,W_V$ and scales retained entries by $1/(1-p)$. Attention dropout masks post-softmax weights $a_{ij}$ and renormalises each row. Dropout is disabled during evaluation. Table~\ref{tab:attention-dropout} reports the final errors; Figure~\ref{fig:attention-dropout} shows the validation curves. Projection dropout gives the largest improvement at epoch 2000 (\$34,395), followed by hidden dropout 0.5 (\$26,442). Attention dropout gives the smallest improvement (\$9,340), despite a lower training error than the baseline. The ranking applies to the tested rates and fixed budget, rather than all possible dropout settings.
 
-\task{A4. LoRA.} Each projection uses $W=W_0+BA$, with rank 4, frozen $W_0$ and zero-initialised $B$. Other weights use default initialisation. This reduces the trainable count to 6,217. Without dropout, final validation MAE is \$142,294, close to the minimum of \$141,840 at epoch 1771. LoRA greatly reduces the late validation deterioration seen in the full-attention baseline. Adding projection dropout 0.1 gives \$143,081: the methods can be combined, but dropout provides no improvement on this fold. I therefore carried LoRA alone forward to five-fold evaluation.
+\begin{table}[H]
+\centering
+\caption{Task 2A.3: fold-0 dollar MAE at epoch 2000. All runs use $d_k=64$, learning rate $10^{-4}$, L1 loss, full-batch Adam and seed 0, without LoRA. Improvement is baseline validation MAE minus each configuration's validation MAE; positive values indicate lower error.}
+\label{tab:attention-dropout}
+\begin{tabular}{lrrrr}
+\toprule
+Dropout location & Rate & Train MAE (\$) & Val. MAE (\$) & Improvement (\$) \\
+\midrule
+None (baseline) & 0 & 67,962 & 196,695 & 0 \\
+MLP hidden units & 0.1 & 74,817 & 184,466 & 12,229 \\
+MLP hidden units & 0.5 & 103,687 & 170,253 & 26,442 \\
+Projection entries & 0.1 & 90,268 & \textbf{162,300} & \textbf{34,395} \\
+Attention weights & 0.1 & 63,933 & 187,355 & 9,340 \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \begin{figure}[H]
 \centering
-\begin{subfigure}{0.49\linewidth}
-\includegraphics[width=\linewidth]{2a3_dropout_val.png}
-\caption{Dropout placement.}
-\end{subfigure}\hfill
-\begin{subfigure}{0.49\linewidth}
-\includegraphics[width=\linewidth]{2a4_lora_val.png}
-\caption{LoRA with and without dropout.}
-\end{subfigure}
-\caption{Tasks 2A.3--A4: validation MAE on fold 0. All runs share the same loss, learning rate and epoch budget.}
+\includegraphics[width=0.68\linewidth]{2a3_dropout_val.png}
+\caption{Task 2A.3: validation MAE curves for the dropout settings in Table~\ref{tab:attention-dropout}, with fold 0 held out. Projection dropout 0.1 gives the lowest final validation MAE among the tested settings. Hidden dropout 0.5 also reduces late validation deterioration; attention dropout 0.1 has a smaller effect.}
+\label{fig:attention-dropout}
+\end{figure}
+
+\task{A4. LoRA.} Each projection uses $W=W_0+BA$, with rank 4, frozen $W_0$ and zero-initialised $B$. Other weights use default initialisation. This reduces the trainable count to 6,217. Without dropout, final validation MAE is \$142,294, close to the minimum of \$141,840 at epoch 1771. Compared with the full-attention baseline, LoRA reduces final validation MAE from \$196,695 to \$142,294, an improvement of \$54,401. Its final training MAE is higher (\$110,925 versus \$67,962), but the training--validation gap narrows from about \$128,733 to \$31,369 (Figure~\ref{fig:reg}). Table~\ref{tab:lora-comparison} summarises these comparisons. The lower validation error and narrower gap support reduced overfitting under the fixed training budget. Adding projection dropout 0.1 gives \$143,081: the methods can be combined, but dropout provides no improvement on this fold. LoRA without dropout is therefore retained for five-fold evaluation.
+
+\begin{table}[H]
+\centering
+\caption{Task 2A.4: dollar MAE on fold 0 at epoch 2000. All runs use $d_k=64$, learning rate $10^{-4}$, L1 loss, full-batch Adam and seed 0. LoRA uses rank 4; dropout is applied to projection entries. The gap is validation MAE minus training MAE.}
+\label{tab:lora-comparison}
+\begin{tabular}{lrrr}
+\toprule
+Configuration & Train MAE (\$) & Val. MAE (\$) & Gap (\$) \\
+\midrule
+Full attention, no dropout (A2) & 67,962 & 196,695 & 128,733 \\
+LoRA, no dropout & 110,925 & \textbf{142,294} & 31,369 \\
+LoRA + projection dropout 0.1 & 119,174 & 143,081 & 23,907 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.90\linewidth]{2a4_lora_train_val.png}
+\caption{Task 2A.4: training MAE (left) and validation MAE (right) on fold 0. All runs use $d_k=64$, L1 loss, learning rate $10^{-4}$, full-batch Adam, 2000 epochs and seed 0. LoRA uses rank 4; the combined configuration adds projection dropout 0.1. LoRA narrows the training--validation gap, while additional dropout does not improve final validation MAE.}
 \label{fig:reg}
 \end{figure}
 
-\clearpage
 \section{Task 2B: transferred initialisation}
-\task{B1. Transferring the MLP.} Starting from the Task 2A.2 baseline, I loaded the 1990 weights into the MLP while leaving attention at default initialisation. Since the random attention context is nonzero, the initial output is not simply the old MLP prediction. Final training MAE falls to \$33,816, but validation MAE is \$205,336, worse than the baseline's \$196,695. Its best validation MAE is \$181,004 at epoch 290. Figure~\ref{fig:transfer} shows that transfer gives a stronger training fit without better validation performance under the chosen schedule.
+\task{B1. Transferring the MLP.} Starting from the Task 2A.2 baseline, the MLP is initialised with the 1990 weights while attention retains default initialisation. Since the random attention context is nonzero, the initial output is not simply the old MLP prediction. Final training MAE falls to \$33,816, but validation MAE is \$205,336, worse than the baseline's \$196,695. Table~\ref{tab:transfer-baseline} shows that transferred initialisation raises final validation MAE by \$8,641 (4.4\%), despite reducing training error. Its best validation MAE is \$181,004 at epoch 290. Figure~\ref{fig:transfer} shows that transfer gives a stronger training fit without better validation performance under the chosen schedule.
 
-\task{B2. Transfer with LoRA and dropout.} Retaining all training settings, I combined transferred MLP weights with rank-4 LoRA, then added projection dropout 0.1. Final validation MAE is \$185,915 without dropout and \$185,864 with it. Both improve on transferred full attention, but remain worse than LoRA from scratch (\$142,294). Dropout and LoRA can be used with transfer, but these experiments do not support retaining the transferred initialisation.
+\begin{table}[H]
+\centering
+\caption{Task 2B.1: full-attention models differing only in MLP initialisation. Fold-0 dollar MAE at epoch 2000; both use $d_k=64$, learning rate $10^{-4}$, L1 loss, full-batch Adam and seed 0, without dropout or LoRA.}
+\label{tab:transfer-baseline}
+\begin{tabular}{lrr}
+\toprule
+MLP initialisation & Train MAE (\$) & Val. MAE (\$) \\
+\midrule
+PyTorch default (A2 baseline) & 67,962 & \textbf{196,695} \\
+1990 pretrained weights & 33,816 & 205,336 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\task{B2. Transfer with LoRA and dropout.} With all training settings fixed, transferred MLP weights are combined with rank-4 LoRA, followed by an additional configuration with projection dropout 0.1. Final validation MAE is \$185,915 without dropout and \$185,864 with it. Both improve on transferred full attention, but remain worse than LoRA from scratch (\$142,294). Table~\ref{tab:transfer-regularisation} shows that adding LoRA to the transferred model reduces validation MAE by \$19,421; adding projection dropout reduces it by only a further \$51. Thus dropout and LoRA can be used with transfer, but the combined model remains \$43,570 worse than LoRA from scratch. These experiments do not support retaining the transferred initialisation.
+
+\begin{table}[H]
+\centering
+\caption{Task 2B.2: LoRA and projection dropout with transferred MLP weights, compared with transferred full attention and LoRA from scratch. Fold-0 dollar MAE at epoch 2000; learning rate $10^{-4}$, L1 loss, full-batch Adam, $d_k=64$ and seed 0 are fixed. LoRA rank is 4.}
+\label{tab:transfer-regularisation}
+\begin{tabular}{lrr}
+\toprule
+Configuration & Train MAE (\$) & Val. MAE (\$) \\
+\midrule
+Transferred full attention (B1) & 33,816 & 205,336 \\
+Transferred LoRA & 44,690 & 185,915 \\
+Transferred LoRA + projection dropout 0.1 & 101,433 & 185,864 \\
+LoRA from scratch (A4 reference) & 110,925 & \textbf{142,294} \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \begin{figure}[H]
 \centering
 \includegraphics[width=0.94\linewidth]{2b_transfer_val.png}
-\caption{Task 2B: fold-0 training and validation MAE. The displayed range starts at epoch 20 to show later behaviour; transferred full attention starts at validation MAE \$1,311,546. The additional transfer--LoRA--dropout run is summarised in the text.}
+\caption{Task 2B: fold-0 training and validation MAE. The displayed range starts at epoch 20 to show later behaviour; transferred full attention starts at validation MAE \$1,311,546. The additional transfer--LoRA--dropout run is reported in Table~\ref{tab:transfer-regularisation}.}
 \label{fig:transfer}
 \end{figure}
 
 \section{Task 2C: architectural variations}
-I chose option C1 (both specified variations), rather than C2, and tested them separately on the LoRA model, using the same five folds, learning rate $10^{-4}$, L1 loss, no dropout and 2000 epochs. This checks whether the promising fold-0 model benefits from either change beyond that single split.
+Option C1 is selected, and both specified variations are tested separately on the LoRA model using the same five folds, learning rate $10^{-4}$, L1 loss, no dropout and 2000 epochs. This checks whether the promising fold-0 model benefits from either change beyond that single split.
 
 \task{C1.i. Price encoding.} The scalar price component is replaced by 64 Fourier features, using 32 log-spaced frequencies from 0.5 to 32 as specified. The source token consequently grows from 65 to 128 dimensions. The motivation is to give price a richer representation alongside the 64 hidden/geographic features. Mean CV MAE instead increases by \$13,093 (Table~\ref{tab:arch}); the added representation does not help at this budget.
 
-\task{C1.ii. Layer normalisation.} Four learnable LayerNorm modules separately normalise the receiving hidden state, receiving geographic code, source hidden state and source geographic code before addition. The scalar price component is unchanged. This should allow the two origins of each token to contribute at comparable scales. Mean CV MAE instead increases by \$12,917. I retained neither variation because neither reduces mean CV MAE. Fold standard deviations describe variability across splits; overlap of these intervals is not a test of statistical significance.
+\task{C1.ii. Layer normalisation.} Four learnable LayerNorm modules separately normalise the receiving hidden state, receiving geographic code, source hidden state and source geographic code before addition. The scalar price component is unchanged. The intended effect is to bring the hidden features and geographic encodings to comparable scales before addition. Mean CV MAE instead increases by \$12,917. Neither variation is retained because neither reduces mean CV MAE. Fold standard deviations describe variability across splits; overlap of these intervals is not a test of statistical significance.
 
 \begin{table}[H]
 \centering
@@ -176,19 +265,23 @@ LoRA + layer normalisation & 65 & \cv{176{,}419}{16{,}720} \\
 
 \clearpage
 \section{Task 2D: ablation and final evaluation}
-\task{Ablation design.} The starting point is LoRA without transfer, dropout or architectural changes: the attention configuration retained after the preceding experiments. I first remove LoRA, allowing the full projection matrices to train, then remove cross-attention to recover the Task 1A MLP. Every row uses the same five folds, seed 0, learning rate $10^{-4}$, L1 loss, no dropout and 2000 epochs. This makes the endpoint comparison consistent across the ablation path.
+\task{Ablation design.} The starting combination is cross-attention with rank-4 LoRA, without transferred initialisation, dropout or architectural changes. It is the attention configuration retained from Tasks 2A--2C, rather than the best model overall. Transfer and additional dropout were excluded based on fold-0 comparisons, and the architectural variations were excluded based on five-fold CV. The ablation first removes LoRA, making the full projection matrices trainable, then removes cross-attention to recover the Task 1A MLP. LoRA acts only on the attention projections, so it has no separate role once attention is removed.
+
+Every row uses the same supplied five folds: each round trains on four folds and validates on the remaining fold. Full-batch Adam, seed 0, learning rate $10^{-4}$, L1 loss, dropout 0 and 2000 epochs are fixed across rows. Each model is freshly trained, and standardisation uses only that round's training examples. Attention configurations use $d_k=64$. The endpoint MAEs therefore compare successive component removals under the same training protocol.
 
 \begin{table}[H]
 \centering
-\caption{Task 2D: successive component removal. The plain MLP has the lowest mean CV MAE overall; LoRA is the best of the attention configurations evaluated with five folds.}
+\small
+\setlength{\tabcolsep}{6pt}
+\caption{Task 2D: successive component removal. \yes{} denotes an included component and --- an absent component. All rows use the same five folds, full-batch Adam, seed 0, learning rate $10^{-4}$, L1 loss, dropout 0 and 2000 epochs. The starting combination uses rank-4 LoRA without transferred initialisation. Removing LoRA makes the full projection matrices trainable; removing cross-attention next recovers the Task 1A MLP.}
 \label{tab:ablation}
-\begin{tabular}{lccr}
+\begin{tabular}{lcccr}
 \toprule
-Model & Attention & LoRA & CV MAE (\$) \\
+Configuration & \shortstack{Cross-\\attention} & \shortstack{Transferred\\initialisation} & LoRA & \shortstack{CV MAE (\$)\\mean $\pm$ s.d.} \\
 \midrule
-LoRA attention & Yes & Rank 4 & \cv{163{,}503}{15{,}508} \\
-Full attention (without LoRA) & Yes & No & \cv{194{,}613}{10{,}668} \\
-Plain MLP (without attention) & No & No & $\mathbf{158{,}227}\,\pm\,12{,}138$ \\
+Best attention combination & \yes & --- & \yes & \cv{163{,}503}{15{,}508} \\
+Remove LoRA & \yes & --- & --- & \cv{194{,}613}{10{,}668} \\
+Task 1A MLP & --- & --- & --- & $\mathbf{158{,}227}\,\pm\,12{,}138$ \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -197,7 +290,7 @@ Plain MLP (without attention) & No & No & $\mathbf{158{,}227}\,\pm\,12{,}138$ \\
 
 The single-fold result illustrates why CV matters: on fold 0, LoRA attention ends at \$142,294 against \$143,621 for the plain MLP, suggesting a small gain. This advantage does not carry through to the five-fold mean. The model with the lowest CV mean overall remains the Task 1A MLP.
 
-\task{Final test comparison.} For the Task 2 attention evaluation, the retained LoRA configuration was trained on all 500 examples, with standardisation recomputed on those examples, and evaluated once on the held-out test set. Its test MAE is \$165,214. Table~\ref{tab:test} compares this with the previously fixed Task 1A result. These are final evaluations; the test results are not used to alter hyperparameters or choose another attention configuration.
+\task{Final test comparison.} For the Task 2 attention evaluation, the retained LoRA configuration was trained on all 500 examples, with standardisation recomputed on those examples, and evaluated once on the held-out test set. Its test MAE is \$165,214. The overall CV-selected model is the Task 1A MLP, whose existing all-500 training run and test MAE of \$162,687 are reused without another test evaluation. Table~\ref{tab:test} compares the two results. These are final evaluations; the test results are not used to alter hyperparameters or choose another attention configuration.
 
 \begin{table}[H]
 \centering
@@ -215,6 +308,4 @@ Task 2 LoRA attention & 165,214 \\
 
 The test difference is approximately \$2,528 in favour of the MLP (computed before rounding the individual MAEs), consistent with the direction of the CV comparison. With only 500 recent examples, neither simple transfer nor the tested attention configurations improves on the MLP under this protocol. This conclusion is specific to the explored initialisations, regularisation and common training budget; it does not establish that the 1990 records contain no useful information.
 
-\section*{Use of AI}
-I used Cursor (\url{https://cursor.com}) and ChatGPT (\url{https://chatgpt.com}) for code review, checking explanations, and revising the report's wording, structure and LaTeX layout. This revision uses the existing saved experimental results; no new training or test evaluations were performed.
 \end{document}

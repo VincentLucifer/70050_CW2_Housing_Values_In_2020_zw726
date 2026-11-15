@@ -43,6 +43,11 @@ def main():
         "Task 2A.2: full attention (fold 0)",
     )
     a1_runs = load_json(task1 / "a1.json")["runs"]
+    plot_curve_grid(
+        [(f"lr {run['lr']:g}", run["train_mae"], run["val_mae"]) for run in a1_runs],
+        fig1 / "1a1_learning_rate_grid.png",
+        "Task 1A.1: learning rates (fold 0, MSE)",
+    )
     plot_learning_rates(a1_runs, fig1 / "1a1_learning_rate.png")
     plot_lr_low_vs_high(a1_runs, fig1 / "1a1_lr_low_vs_high.png")
 
@@ -64,10 +69,10 @@ def main():
         ("LoRA", fold0("a4_lora")),
         ("LoRA + projection 0.1", fold0("a4_lora_proj")),
     ]
-    plot_overlay(
+    plot_train_val_overlay(
         lora,
-        fig2 / "2a4_lora_val.png",
-        "Task 2A.4, fold 0, validation MAE",
+        fig2 / "2a4_lora_train_val.png",
+        "Task 2A.4, fold 0",
     )
 
     # The transferred runs start above one million dollars. From epoch 20 the
@@ -92,6 +97,7 @@ def main():
 
     report.mkdir(parents=True, exist_ok=True)
     copies = [
+        fig1 / "1a1_learning_rate_grid.png",
         fig1 / "1a1_learning_rate.png",
         fig1 / "1a1_lr_low_vs_high.png",
         fig1 / "1a2_dropout.png",
@@ -99,7 +105,7 @@ def main():
         fig1 / "1b2_finetune.png",
         fig2 / "a2_baseline.png",
         fig2 / "2a3_dropout_val.png",
-        fig2 / "2a4_lora_val.png",
+        fig2 / "2a4_lora_train_val.png",
         fig2 / "2b_transfer_val.png",
         fig2 / "2c_cv.png",
         fig2 / "2d_ablation.png",

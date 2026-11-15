@@ -185,7 +185,8 @@ def plot_train_val_overlay(curves, path, title, start=0, ylim=None):
         _dollars(ax)
         if ylim and key in ylim:
             ax.set_ylim(*ylim[key])
-    axes[1].legend(frameon=False, fontsize=8)
+    for ax in axes:
+        ax.legend(frameon=False, fontsize=8)
     fig.suptitle(title)
     fig.tight_layout()
     savefig(fig, path)
