@@ -51,14 +51,15 @@ def plot_curve_grid(panels, path, title):
         ax = axes[i // cols][i % cols]
         ax.plot(_series(train), color="C0", label="train")
         ax.plot(_series(val), color="C1", label="validation")
-        ax.set_title(name)
+        ax.set_title(title if n == 1 else name)
         ax.set_xlabel("epoch")
         ax.set_ylabel("MAE (dollars)")
         ax.legend(frameon=False)
         _dollars(ax)
     for j in range(n, rows * cols):
         axes[j // cols][j % cols].axis("off")
-    fig.suptitle(title)
+    if n > 1:
+        fig.suptitle(title)
     fig.tight_layout()
     savefig(fig, path)
 

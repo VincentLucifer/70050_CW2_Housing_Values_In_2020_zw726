@@ -9,11 +9,11 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = ROOT / "data"
 
-PATH_1990 = DATA_DIR / "housing_1990.csv"
-PATH_TRAIN = DATA_DIR / "housing_2020_train.csv"
-PATH_TEST = DATA_DIR / "housing_2020_test.csv"
-PATH_MLP = DATA_DIR / "mlp_1990.pt"
-PATH_META = DATA_DIR / "mlp_1990.json"
+PATH_1990 = DATA_DIR / "housing_1990.csv"  # 1990 年的完整房屋数据集
+PATH_TRAIN = DATA_DIR / "housing_2020_train.csv"  # 2020 年训练集，用于训练和交叉验证
+PATH_TEST = DATA_DIR / "housing_2020_test.csv"  # 2020 年测试集，用于最终评估
+PATH_MLP = DATA_DIR / "mlp_1990.pt"  # 在 1990 年数据上训练的 MLP 模型权重
+PATH_META = DATA_DIR / "mlp_1990.json"  # MLP 输入特征及房价的标准化统计量
 
 FEATURES = [
     "median_income",
