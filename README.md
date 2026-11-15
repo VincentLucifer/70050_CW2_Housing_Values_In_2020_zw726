@@ -59,6 +59,7 @@ flowchart TB
   redraw["scripts/redraw_report_figures.py"]
   redraw_bars["scripts/redraw_mse_vs_mae.py"]
   bars["scripts/plot_cv_bars.py"]
+  budget["scripts/check_a4_budget.py"]
 
   check --> data
   check --> models
@@ -79,6 +80,8 @@ flowchart TB
   redraw_bars --> io
   redraw_bars --> plots
   bars --> plots
+  budget --> data
+  budget --> training
 ```
 
 `housing/__init__.py` only marks the package. `scripts/summarise_task2.py` does not import `housing`; it reads `outputs/results/task2/*.json` and prints the best validation epoch.
@@ -93,10 +96,11 @@ flowchart TB
 | `housing/plots.py` | Saves each figure as png and pdf. | none |
 | `scripts/check_setup.py` | Checks the 1990 load and the 17,089 parameter count. Does not read the test set. | `data`, `models`, `records_1990`, `training` |
 | `scripts/run_task1.py` | Task 1A and 1B. Only `--stage a5` reads the test set. | `data`, `models`, `training`, `result_files`, `plots` |
-| `scripts/run_task2.py` | Task 2 `fit`, `test` and `compare`. `test` reads the test set once. | `data`, `records_1990`, `training`, `result_files`, `plots` |
+| `scripts/run_task2.py` | Task 2 `fit`, `ablation`, `test` and `compare`. `test` reads the test set once. | `data`, `records_1990`, `training`, `result_files`, `plots` |
 | `scripts/redraw_report_figures.py` | Redraws the report figures from saved curves. Does not train. | `result_files`, `plots` |
 | `scripts/redraw_mse_vs_mae.py` | Redraws the MSE versus MAE bar chart from the saved cross-validation tables. | `result_files`, `plots` |
 | `scripts/plot_cv_bars.py` | Draws `2c_cv.png` and `2d_ablation.png` from the cross-validation numbers. | `plots` |
+| `scripts/check_a4_budget.py` | Repeats five-fold L1 dropout comparisons at epochs 2000 and 4000 on one CPU thread; saves separate diagnostics without reading the test set. | `data`, `training` |
 | `scripts/summarise_task2.py` | Prints, for each saved Task 2 run, the best validation epoch on fold 0. | none |
 
 ## Task 1
@@ -123,7 +127,7 @@ python scripts/run_task1.py --stage a4 --lr 1e-4 --epochs 2000
 # 1B.1: the 1990 weights stay fixed. Only the standardisation is swapped for the mean and standard deviation of the other 400 rows. No gradient.
 python scripts/run_task1.py --stage b1
 
-# 1B.2: train from the 1990 weights, and train once from scratch with the same settings, then compare the two.
+# 1B.2: five-fold CV for both 1990-weight initialisation and default initialisation, with identical training settings.
 python scripts/run_task1.py --stage b2
 
 # 1A.5: recompute the mean and standard deviation on all 500 rows, train the selected model, and overwrite the test MAE.
@@ -132,11 +136,19 @@ python scripts/run_task1.py --stage a5
 
 `b1` and `b2` read `outputs/results/task1/selection.json`, which holds the chosen learning rate, epoch budget, loss and dropout. The `a3` and `a4` commands above only write their own cross-validation tables. They do not update that file. To choose again from the two tables and write it, run `python scripts/run_task1.py --stage after-a1 --lr 1e-4 --epochs 2000`. That continues through 1A.2 to 1B.2. A1 and A2 always train for 2000 epochs.
 
+The separate A4 budget diagnostic does not change `selection.json` or the official 2000-epoch results. It repeats the five-fold L1 dropout grid with seed 0 on one CPU thread, recording epochs 2000 and 4000:
+
+```bash
+python scripts/check_a4_budget.py
+```
+
+Results are saved to `outputs/results/diagnostics/a4_budget_check.json`. The 2000-epoch CV means differ from the original runs by less than $10, and dropout 0 remains best at epoch 4000 (mean MAE $157,466). This checks budget sensitivity for one seed; it does not establish an optimal stopping epoch.
+
 ## Task 2
 
 Task 2 is marked on how you explore, analyse and present, not on the lowest MAE. Parts A and B use fold 0 only (no cross-validation there). Keep the search directed; do not run an undirected grid.
 
-The learning rate, loss and epoch budget match Task 1: `1e-4`, MAE, 2000. Every `fit` command below uses that trio. The table states the model that tag actually trains. Without `--folds` the run uses fold 0. `--folds all` is the five-fold run. The file is `outputs/results/task2/<tag>.json`, and running the command again overwrites it.
+A 400-epoch fold-0 probe compares learning rates `1e-5`, `1e-4` and `1e-3`. The retained settings match Task 1: learning rate `1e-4`, MAE loss and a common budget of 2000 epochs. This budget is fixed for comparison, rather than established as optimal for every configuration. The main comparisons below use those settings; the three probe commands use 400 epochs. The table states the model that tag actually trains. Without `--folds` the run uses fold 0. `--folds all` is the five-fold run. The file is `outputs/results/task2/<tag>.json`, and running the command again overwrites it.
 
 Dropout on hidden units is inverted dropout. Dropout on `W_Q`, `W_K`, `W_V` is inverted dropout on the entries of the effective weight. Dropout on attention weights zeroes entries of `a_ij` and renormalises each row. LoRA matrices `B` start at zero and `W0` is frozen.
 
@@ -158,6 +170,11 @@ Dropout on hidden units is inverted dropout. Dropout on `W_Q`, `W_K`, `W_V` is i
 | 2D | `final_lora` (`test`) | LoRA rank 4 trained on all 500 rows, then scored on the test set |
 
 ```bash
+# Directed learning-rate probe; no test-set access.
+python scripts/run_task2.py fit --tag probe_1e-5 --lr 1e-5 --epochs 400 --loss mae
+python scripts/run_task2.py fit --tag probe_1e-4 --lr 1e-4 --epochs 400 --loss mae
+python scripts/run_task2.py fit --tag probe_1e-3 --lr 1e-3 --epochs 400 --loss mae
+
 python scripts/run_task2.py fit --tag a2_baseline --lr 1e-4 --epochs 2000 --loss mae
 python scripts/run_task2.py fit --tag a3_hidden_0.1 --lr 1e-4 --epochs 2000 --loss mae --hidden-dropout 0.1
 python scripts/run_task2.py fit --tag a3_hidden_0.5 --lr 1e-4 --epochs 2000 --loss mae --hidden-dropout 0.5
@@ -191,7 +208,7 @@ Task 1 keeps learning rate `1e-4`, 2000 epochs, MAE loss and dropout 0. Five-fol
 
 Moment matching scores 207049 ± 12189. Fine-tuning the 1990 weights scores 183638 ± 16902, above training the same MLP from scratch.
 
-Inside the attention model, LoRA rank 4 is the change that matters. Five-fold CV:
+Rank-4 LoRA improves mean CV MAE over full attention under the fixed training budget, although the plain MLP remains best overall. Five-fold CV:
 
 | model | CV MAE |
 | --- | ---: |
@@ -201,4 +218,18 @@ Inside the attention model, LoRA rank 4 is the change that matters. Five-fold CV
 | LoRA + layer norm | 176419 ± 16720 |
 | full attention, no LoRA | 194613 ± 10668 |
 
-Price Fourier and layer norm both sit above LoRA, and one fold standard deviation still overlaps the LoRA interval, so neither was kept. On the test set, LoRA attention scores 165214 and the Task 1 MLP scores 162687.
+Neither price Fourier encoding nor layer normalisation reduces mean CV MAE, so neither is retained. Fold standard deviations describe variation across splits; their overlap is not a statistical significance test. The retained attention combination uses cross-attention and rank-4 LoRA, without transferred initialisation or dropout. Its ablation removes LoRA first, then cross-attention to recover the Task 1A MLP, with the same folds and training settings throughout. On the test set, LoRA attention scores 165214 and the overall CV-selected Task 1A MLP scores 162687.
+
+
+## Report
+
+The report source is [`report/main.tex`](report/main.tex), the compiled report is [`report/main.pdf`](report/main.pdf), and [`report/overleaf-ready.zip`](report/overleaf-ready.zip) contains the LaTeX source and required figures for Overleaf. Run commands above from the repository root.
+
+To compile locally with a LaTeX installation:
+
+```bash
+cd report
+latexmk -pdf -interaction=nonstopmode -halt-on-error main.tex
+```
+
+Redrawing figures does not rebuild the PDF or update the Overleaf archive. Recompile the report after changing its source or figures, and refresh the archive before sharing it.

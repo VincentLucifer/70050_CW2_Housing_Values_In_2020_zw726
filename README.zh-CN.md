@@ -59,6 +59,7 @@ flowchart TB
   redraw["scripts/redraw_report_figures.py"]
   redraw_bars["scripts/redraw_mse_vs_mae.py"]
   bars["scripts/plot_cv_bars.py"]
+  budget["scripts/check_a4_budget.py"]
 
   check --> data
   check --> models
@@ -79,6 +80,8 @@ flowchart TB
   redraw_bars --> io
   redraw_bars --> plots
   bars --> plots
+  budget --> data
+  budget --> training
 ```
 
 `housing/__init__.py` 只是包的标记。`scripts/summarise_task2.py` 不导入 `housing`，只读 `outputs/results/task2/*.json`，打印 fold 0 上验证误差最低的 epoch。
@@ -93,10 +96,11 @@ flowchart TB
 | `housing/plots.py` | 每张图存成 png 和 pdf。 | 无 |
 | `scripts/check_setup.py` | 核对 1990 加载和 17,089 个参数。不读测试集。 | `data`、`models`、`records_1990`、`training` |
 | `scripts/run_task1.py` | Task 1A 和 1B。只有 `--stage a5` 读测试集。 | `data`、`models`、`training`、`result_files`、`plots` |
-| `scripts/run_task2.py` | Task 2 的 `fit`、`test` 和 `compare`。`test` 只评一次测试集。 | `data`、`records_1990`、`training`、`result_files`、`plots` |
+| `scripts/run_task2.py` | Task 2 的 `fit`、`ablation`、`test` 和 `compare`。`test` 只评一次测试集。 | `data`、`records_1990`、`training`、`result_files`、`plots` |
 | `scripts/redraw_report_figures.py` | 用已保存的曲线重画报告里的图，不训练。 | `result_files`、`plots` |
 | `scripts/redraw_mse_vs_mae.py` | 用已保存的交叉验证表重画 MSE 与 MAE 的柱状图。 | `result_files`、`plots` |
 | `scripts/plot_cv_bars.py` | 用交叉验证的数画 `2c_cv.png` 和 `2d_ablation.png`。 | `plots` |
+| `scripts/check_a4_budget.py` | 单线程 CPU 上比较五折 L1 dropout 实验的第 2000、4000 轮，单独保存诊断结果，不读测试集。 | `data`、`training` |
 | `scripts/summarise_task2.py` | 对每个已保存的 Task 2 运行，打印 fold 0 上验证最好的 epoch。 | 无 |
 
 ## Task 1
@@ -123,7 +127,7 @@ python scripts/run_task1.py --stage a4 --lr 1e-4 --epochs 2000
 # 1B.1：1990 权重不动，只把标准化换成该折外面 400 条的均值和标准差。没有梯度。
 python scripts/run_task1.py --stage b1
 
-# 1B.2：用 1990 权重初始化再训练，并用同样的设置从头训练一遍，放在一起比。
+# 1B.2：迁移初始化与默认初始化都进行五折交叉验证，其他训练设置保持一致。
 python scripts/run_task1.py --stage b2
 
 # 1A.5：用全部 500 条重算均值和标准差，训练选定的模型，在测试集上覆盖一次 MAE。
@@ -132,11 +136,19 @@ python scripts/run_task1.py --stage a5
 
 `b1` 和 `b2` 读的是 `outputs/results/task1/selection.json`，里面是已经选定的学习率、轮数、损失和 dropout。上面的 `a3`、`a4` 只写各自的交叉验证表，不更新这个文件。要按这两张表重新选出设置并写上，用 `python scripts/run_task1.py --stage after-a1 --lr 1e-4 --epochs 2000`，它会接着跑 1A.2 到 1B.2。A1 和 A2 固定训练 2000 个 epoch。
 
+A4 的额外预算检查不会修改 `selection.json` 或正式的 2000 轮结果。该检查使用 seed 0、单线程 CPU，重复五折 L1 dropout 实验，记录第 2000 和 4000 轮：
+
+```bash
+python scripts/check_a4_budget.py
+```
+
+结果保存到 `outputs/results/diagnostics/a4_budget_check.json`。第 2000 轮的五折均值与原结果均相差不到 $10；第 4000 轮仍是 dropout 0 最好，平均 MAE 为 $157,466。这只检查了一个 seed 下的预算敏感性，没有证明最佳停止轮数。
+
 ## Task 2
 
 Task 2 的评分看的是怎么探索、怎么分析和怎么呈现，不是最低 MAE。A、B 两部分只用 fold 0，不需要交叉验证。实验要有方向，不要做无目标的大网格搜索。
 
-学习率、损失和 epoch 预算与 Task 1 相同：`1e-4`、MAE、2000。下面每条 `fit` 都用这一组，表里写的是该 tag 实际训练的模型。不写 `--folds` 时只用 fold 0；`--folds all` 才是五折。结果写到 `outputs/results/task2/<tag>.json`，再跑会覆盖。
+先在 fold 0 上用 400 个 epoch 比较 `1e-5`、`1e-4` 和 `1e-3`。随后保留的学习率、损失和统一训练预算与 Task 1 相同：`1e-4`、MAE、2000。2000 轮用于固定预算比较，并非所有配置各自的最佳停止点。下面三条探查命令使用 400 轮，其余主要比较使用 2000 轮，表里写的是该 tag 实际训练的模型。不写 `--folds` 时只用 fold 0；`--folds all` 才是五折。结果写到 `outputs/results/task2/<tag>.json`，再跑会覆盖。
 
 隐藏层的 dropout 是 inverted dropout。`W_Q`、`W_K`、`W_V` 上的 dropout 是对有效权重的每个元素做 inverted dropout。Attention 权重上的 dropout 会把 `a_ij` 的一些项置零，再按行重新归一。LoRA 的 `B` 从全 0 开始，`W0` 冻结。
 
@@ -158,6 +170,11 @@ Task 2 的评分看的是怎么探索、怎么分析和怎么呈现，不是最�
 | 2D | `final_lora`（`test`） | 用全部 500 条训练 LoRA rank 4，并在测试集上记 MAE |
 
 ```bash
+# 有明确方向的学习率探查，不读取测试集。
+python scripts/run_task2.py fit --tag probe_1e-5 --lr 1e-5 --epochs 400 --loss mae
+python scripts/run_task2.py fit --tag probe_1e-4 --lr 1e-4 --epochs 400 --loss mae
+python scripts/run_task2.py fit --tag probe_1e-3 --lr 1e-3 --epochs 400 --loss mae
+
 python scripts/run_task2.py fit --tag a2_baseline --lr 1e-4 --epochs 2000 --loss mae
 python scripts/run_task2.py fit --tag a3_hidden_0.1 --lr 1e-4 --epochs 2000 --loss mae --hidden-dropout 0.1
 python scripts/run_task2.py fit --tag a3_hidden_0.5 --lr 1e-4 --epochs 2000 --loss mae --hidden-dropout 0.5
@@ -191,7 +208,7 @@ Task 1 保留的设置是学习率 `1e-4`、2000 个 epoch、MAE 损失、dropou
 
 矩匹配是 207049 ± 12189。用 1990 权重微调是 183638 ± 16902，高于同样设置下从头训练的 MLP。
 
-在 attention 模型内部，起作用的改动是 LoRA rank 4。五折交叉验证：
+在固定训练预算下，rank-4 LoRA 的五折平均 MAE 低于完整 attention，但整体表现最好的仍是普通 MLP。五折交叉验证：
 
 | 模型 | 交叉验证 MAE |
 | --- | ---: |
@@ -201,4 +218,18 @@ Task 1 保留的设置是学习率 `1e-4`、2000 个 epoch、MAE 损失、dropou
 | LoRA + layer norm | 176419 ± 16720 |
 | 完整 attention，不用 LoRA | 194613 ± 10668 |
 
-房价傅里叶编码和 layer norm 的均值都高于 LoRA，但一个折的标准差仍和 LoRA 的区间重叠，所以两个改动都没有保留。测试集上，LoRA attention 是 165214，Task 1 MLP 是 162687。
+房价傅里叶编码和层归一化均未降低五折平均 MAE，因此都未保留。折间标准差描述不同划分的波动，其区间是否重叠不是统计显著性检验。保留的注意力组合是 cross-attention + rank-4 LoRA，不使用迁移初始化或 dropout。消融路径先移除 LoRA，再移除 cross-attention，恢复 Task 1A MLP；每行使用相同折划分及训练设置。测试集上，LoRA attention 的 MAE 为 165214，整体 CV 最优的 Task 1A MLP 为 162687。
+
+
+## 报告
+
+报告源文件为 [`report/main.tex`](report/main.tex)，编译后的报告为 [`report/main.pdf`](report/main.pdf)，[`report/overleaf-ready.zip`](report/overleaf-ready.zip) 包含 Overleaf 所需的 LaTeX 源文件和图片。上述命令均在仓库根目录运行。
+
+本地安装 LaTeX 后，可执行：
+
+```bash
+cd report
+latexmk -pdf -interaction=nonstopmode -halt-on-error main.tex
+```
+
+重画图片不会自动重新编译 PDF，也不会更新 Overleaf 压缩包。修改正文或图片后，需要重新编译，并在分享前更新压缩包。
