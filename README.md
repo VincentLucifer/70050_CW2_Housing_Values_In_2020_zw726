@@ -4,9 +4,17 @@
 
 Imperial College London, 70050 Machine Learning.
 
-Coursework 1: https://github.com/VincentLucifer/70050_CW1_Neural_Networks_zw726
+This project tests whether housing data from 1990 can improve price predictions with only 500 training examples from 2020. The standalone MLP achieved a lower test mean absolute error (**$162,687**) than cross-attention with rank-4 LoRA (**$165,214**).
 
-Cross-attention is `CrossAttentionRegressor` in `housing/models.py`. With `dk = 64` and no LoRA or layer norm, the network has 17,089 trainable parameters (4,673 from the MLP and 12,416 from the projections). LoRA rank 4 leaves 6,217 trainable parameters. `scripts/check_setup.py` checks both counts and the 1990 network against `data/mlp_1990.json`.
+**Mark 96/100** · [Marked report with feedback](submission/zw726.pdf) · [Submitted report](submission/70050_Housing_Values_in_2020.pdf) · [Coursework brief](docs/70050_5_spec.pdf) · [Submission ZIP](submission/70050_CW2_zw726_submission.zip)
+
+[Coursework 1](https://github.com/VincentLucifer/70050_CW1_Neural_Networks_zw726)
+
+## Repository guide
+
+- Explore the [figures](outputs/figures/) and [metrics and training curves](outputs/results/) to review the experiments.
+- To reproduce the results, run the [scripts](scripts/) from the repository root. The [housing package](housing/) implements the models and training routines. [data/](data/) holds the datasets and pretrained weights.
+- Edit the LaTeX source in [report/](report/) to rebuild the paper. [submission/](submission/) preserves the original submission and feedback.
 
 ## Setup
 
@@ -36,6 +44,8 @@ python scripts/run_task2.py test --tag final_lora --lr 1e-4 --epochs 2000 --loss
 Running either command again overwrites its result file.
 
 ## Code
+
+Cross-attention is `CrossAttentionRegressor` in `housing/models.py`. With `dk = 64` and no LoRA or layer norm, the network has 17,089 trainable parameters (4,673 from the MLP and 12,416 from the projections). LoRA rank 4 leaves 6,217 trainable parameters. `scripts/check_setup.py` checks both counts and the 1990 network against `data/mlp_1990.json`.
 
 The library is `housing/`. The scripts do not import each other. An arrow means “imports”.
 
@@ -223,7 +233,7 @@ Neither price Fourier encoding nor layer normalisation reduces mean CV MAE, so n
 
 ## Report
 
-The report source is [`report/main.tex`](report/main.tex), the compiled report is [`report/main.pdf`](report/main.pdf), and [`report/overleaf-ready.zip`](report/overleaf-ready.zip) contains the LaTeX source and required figures for Overleaf. Run commands above from the repository root.
+The report source is [`report/main.tex`](report/main.tex), the compiled report is [`report/main.pdf`](report/main.pdf), and [`report/overleaf-ready.zip`](report/overleaf-ready.zip) contains the LaTeX source and required figures for Overleaf.
 
 To compile locally with a LaTeX installation:
 

@@ -4,9 +4,17 @@
 
 帝国理工学院，70050 机器学习。
 
-课程作业 1：https://github.com/VincentLucifer/70050_CW1_Neural_Networks_zw726
+2020 年的训练集只有 500 条记录。引入 1990 年的住房数据，能否让房价预测更准确？在本次测试中，单独训练的 MLP 平均绝对误差更低，为 **162,687 美元**。使用 LoRA（秩为 4）的交叉注意力模型为 **165,214 美元**。
 
-Cross-attention 在 `housing/models.py` 的 `CrossAttentionRegressor`。`dk = 64`、不用 LoRA、也不加 layer norm 时，可训练参数是 17,089 个（MLP 占 4,673，三个投影占 12,416）。LoRA rank 4 时，还在更新的参数是 6,217 个。`scripts/check_setup.py` 会核对这两个数，并把 1990 网络和 `data/mlp_1990.json` 对一遍。
+**成绩 96/100** · [老师批改版（含评语）](submission/zw726.pdf) · [原始报告](submission/70050_Housing_Values_in_2020.pdf) · [作业要求](docs/70050_5_spec.pdf) · [提交压缩包](submission/70050_CW2_zw726_submission.zip)
+
+[课程作业 1](https://github.com/VincentLucifer/70050_CW1_Neural_Networks_zw726)
+
+## 项目导航
+
+- 查看实验结果可从[图表](outputs/figures/)和[指标与训练曲线](outputs/results/)开始。
+- 复现实验时，在仓库根目录运行 [scripts/](scripts/) 中的脚本。模型和训练代码在 [housing/](housing/)，数据和预训练权重在 [data/](data/)。
+- 修改报告时使用 [report/](report/) 中的 LaTeX 源文件。[submission/](submission/) 保留原始提交和批改记录。
 
 ## 环境
 
@@ -36,6 +44,8 @@ python scripts/run_task2.py test --tag final_lora --lr 1e-4 --epochs 2000 --loss
 再跑一次会覆盖原来的结果文件。
 
 ## 代码
+
+Cross-attention 在 `housing/models.py` 的 `CrossAttentionRegressor`。`dk = 64`、不用 LoRA、也不加 layer norm 时，可训练参数是 17,089 个（MLP 占 4,673，三个投影占 12,416）。LoRA rank 4 时，还在更新的参数是 6,217 个。`scripts/check_setup.py` 会核对这两个数，并把 1990 网络和 `data/mlp_1990.json` 对一遍。
 
 库在 `housing/`。脚本之间不互相 import。箭头表示“导入”。
 
@@ -223,7 +233,7 @@ Task 1 保留的设置是学习率 `1e-4`、2000 个 epoch、MAE 损失、dropou
 
 ## 报告
 
-报告源文件为 [`report/main.tex`](report/main.tex)，编译后的报告为 [`report/main.pdf`](report/main.pdf)，[`report/overleaf-ready.zip`](report/overleaf-ready.zip) 包含 Overleaf 所需的 LaTeX 源文件和图片。上述命令均在仓库根目录运行。
+报告源文件为 [`report/main.tex`](report/main.tex)，编译后的报告为 [`report/main.pdf`](report/main.pdf)，[`report/overleaf-ready.zip`](report/overleaf-ready.zip) 包含 Overleaf 所需的 LaTeX 源文件和图片。
 
 本地安装 LaTeX 后，可执行：
 
