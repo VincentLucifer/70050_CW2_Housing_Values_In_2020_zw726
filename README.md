@@ -6,7 +6,7 @@ Imperial College London, 70050 Machine Learning.
 
 This project tests whether housing data from 1990 can improve price predictions with only 500 training examples from 2020. The standalone MLP achieved a lower test mean absolute error (**$162,687**) than cross-attention with rank-4 LoRA (**$165,214**).
 
-**Mark 96/100** · [Marked report with feedback](submission/zw726.pdf) · [Submitted report](submission/70050_Housing_Values_in_2020.pdf) · [Coursework brief](docs/70050_5_spec.pdf) · [Submission ZIP](submission/70050_CW2_zw726_submission.zip)
+**Mark 96/100** · [Marked report with feedback](report/zw726.pdf) · [Submitted report](submission/70050_Housing_Values_in_2020.pdf) · [Coursework brief](docs/70050_5_spec.pdf) · [Submission ZIP](submission/70050_CW2_zw726_submission.zip)
 
 [Coursework 1](https://github.com/VincentLucifer/70050_CW1_Neural_Networks_zw726)
 
@@ -14,7 +14,7 @@ This project tests whether housing data from 1990 can improve price predictions 
 
 - Explore the [figures](outputs/figures/) and [metrics and training curves](outputs/results/) to review the experiments.
 - To reproduce the results, run the [scripts](scripts/) from the repository root. The [housing package](housing/) implements the models and training routines. [data/](data/) holds the datasets and pretrained weights.
-- Edit the LaTeX source in [report/](report/) to rebuild the paper. [submission/](submission/) preserves the original submission and feedback.
+- [report/](report/) contains the marked report, LaTeX source and compiled PDF. [submission/](submission/) holds the original submitted report and ZIP archive.
 
 ## Setup
 

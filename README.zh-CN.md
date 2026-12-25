@@ -6,7 +6,7 @@
 
 2020 年的训练集只有 500 条记录。引入 1990 年的住房数据，能否让房价预测更准确？在本次测试中，单独训练的 MLP 平均绝对误差更低，为 **162,687 美元**。使用 LoRA（秩为 4）的交叉注意力模型为 **165,214 美元**。
 
-**成绩 96/100** · [老师批改版（含评语）](submission/zw726.pdf) · [原始报告](submission/70050_Housing_Values_in_2020.pdf) · [作业要求](docs/70050_5_spec.pdf) · [提交压缩包](submission/70050_CW2_zw726_submission.zip)
+**成绩 96/100** · [老师批改版（含评语）](report/zw726.pdf) · [原始报告](submission/70050_Housing_Values_in_2020.pdf) · [作业要求](docs/70050_5_spec.pdf) · [提交压缩包](submission/70050_CW2_zw726_submission.zip)
 
 [课程作业 1](https://github.com/VincentLucifer/70050_CW1_Neural_Networks_zw726)
 
@@ -14,7 +14,7 @@
 
 - 查看实验结果可从[图表](outputs/figures/)和[指标与训练曲线](outputs/results/)开始。
 - 复现实验时，在仓库根目录运行 [scripts/](scripts/) 中的脚本。模型和训练代码在 [housing/](housing/)，数据和预训练权重在 [data/](data/)。
-- 修改报告时使用 [report/](report/) 中的 LaTeX 源文件。[submission/](submission/) 保留原始提交和批改记录。
+- [report/](report/) 包含老师批改版、LaTeX 源文件和编译后的报告。[submission/](submission/) 保留原始提交的报告和 ZIP 压缩包。
 
 ## 环境
 
